@@ -1,0 +1,168 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Olay tabanlı sipariş sistemi - Order, Stock, Notification servisleri
+  SNS (fan-out) + SQS (kuyruk) üzerinden haberleşir.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 128
+    Environment:
+      Variables:
+        ORDERS_TABLE: !Ref OrdersTable
+        STOCK_TABLE: !Ref StockTable
+        NOTIFICATIONS_TABLE: !Ref NotificationsTable
+
+Resources:
+
+  # ---------- Mesajlaşma: 1 SNS topic, 2 SQS kuyruğu (fan-out) ----------
+  OrderEventsTopic:
+    Type: AWS::SNS::Topic
+
+  StockQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 30
+
+  NotificationQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 30
+
+  StockQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref StockQueue]
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: sqs:SendMessage
+            Resource: !GetAtt StockQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref OrderEventsTopic
+
+  NotificationQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref NotificationQueue]
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: sqs:SendMessage
+            Resource: !GetAtt NotificationQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref OrderEventsTopic
+
+  StockQueueSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref OrderEventsTopic
+      Protocol: sqs
+      Endpoint: !GetAtt StockQueue.Arn
+      RawMessageDelivery: true
+
+  NotificationQueueSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref OrderEventsTopic
+      Protocol: sqs
+      Endpoint: !GetAtt NotificationQueue.Arn
+      RawMessageDelivery: true
+
+  # ---------- Veri: her servisin kendi tablosu ----------
+  OrdersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: orderId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: orderId, KeyType: HASH}
+
+  StockTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: productId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: productId, KeyType: HASH}
+
+  NotificationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: notificationId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: notificationId, KeyType: HASH}
+
+  # ---------- Order Service: API Gateway -> Lambda -> DynamoDB + SNS publish ----------
+  OrderServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/order_service/
+      Handler: app.handler
+      Environment:
+        Variables:
+          TOPIC_ARN: !Ref OrderEventsTopic
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref OrdersTable}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt OrderEventsTopic.TopicName}
+      Events:
+        CreateOrder:
+          Type: Api
+          Properties:
+            Path: /orders
+            Method: post
+
+  # ---------- Stock Service: SQS -> Lambda -> DynamoDB (stok düşür) ----------
+  StockServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/stock_service/
+      Handler: app.handler
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref StockTable}
+      Events:
+        StockQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt StockQueue.Arn
+            BatchSize: 5
+            Enabled: true
+
+  # ---------- Notification Service: SQS -> Lambda -> DynamoDB (bildirim kaydı) ----------
+  NotificationServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/notification_service/
+      Handler: app.handler
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref NotificationsTable}
+      Events:
+        NotificationQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt NotificationQueue.Arn
+            BatchSize: 5
+            Enabled: true
+
+Outputs:
+  ApiUrl:
+    Description: Order servisi POST endpoint
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/orders"
+  OrderEventsTopicArn:
+    Value: !Ref OrderEventsTopic
+  StockQueueUrl:
+    Value: !Ref StockQueue
+  NotificationQueueUrl:
+    Value: !Ref NotificationQueue
+  NotificationFunctionName:
+    Value: !Ref NotificationServiceFunction
