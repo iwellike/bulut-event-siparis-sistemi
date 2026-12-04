@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Sipariş Sistemi — Test Arayüzü</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.3rem; }
+  label { display: block; margin-top: 0.8rem; font-size: 0.9rem; color: #444; }
+  input { width: 100%; padding: 0.5rem; font-size: 1rem; box-sizing: border-box; margin-top: 0.2rem; }
+  button { margin-top: 1.2rem; padding: 0.6rem 1.2rem; font-size: 1rem; cursor: pointer; background: #ff9900; border: none; border-radius: 4px; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #log { margin-top: 1.5rem; }
+  .entry { border: 1px solid #ddd; border-radius: 6px; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; font-size: 0.85rem; }
+  .entry.ok { border-left: 4px solid #2e7d32; }
+  .entry.err { border-left: 4px solid #c62828; }
+  pre { white-space: pre-wrap; word-break: break-all; margin: 0.3rem 0 0; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #111; color: #eee; }
+    .entry { border-color: #333; background: #1a1a1a; }
+    label { color: #aaa; }
+  }
+</style>
+</head>
+<body>
+  <h1>Olay Tabanlı Sipariş Sistemi — Test Arayüzü</h1>
+  <p>Bu sayfa sadece manuel test için: doğrudan deploy edilmiş <code>/orders</code> uç noktasına istek atar.</p>
+
+  <label>API URL
+    <input id="apiUrl" value="https://3yz0k0o0da.execute-api.eu-north-1.amazonaws.com/Prod/orders">
+  </label>
+  <label>Ürün ID
+    <input id="productId" value="P1">
+  </label>
+  <label>Adet
+    <input id="quantity" type="number" value="1" min="1">
+  </label>
+  <label>Müşteri adı
+    <input id="customer" value="test-musteri">
+  </label>
+
+  <button id="sendBtn" onclick="sendOrder()">Sipariş Gönder</button>
+
+  <div id="log"></div>
+
+<script>
+async function sendOrder() {
+  const btn = document.getElementById('sendBtn');
+  const log = document.getElementById('log');
+  const apiUrl = document.getElementById('apiUrl').value.trim();
+  const payload = {
+    productId: document.getElementById('productId').value.trim(),
+    quantity: Number(document.getElementById('quantity').value),
+    customer: document.getElementById('customer').value.trim(),
+  };
+
+  btn.disabled = true;
+  const entry = document.createElement('div');
+  entry.className = 'entry';
+  entry.innerHTML = `<strong>Gönderiliyor...</strong><pre>${JSON.stringify(payload)}</pre>`;
+  log.prepend(entry);
+
+  try {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    entry.className = 'entry ' + (res.ok ? 'ok' : 'err');
+    entry.innerHTML = `<strong>${res.status} ${res.ok ? 'Başarılı' : 'Hata'}</strong> — ${new Date().toLocaleTimeString()}<pre>${JSON.stringify(data, null, 2)}</pre>`;
+  } catch (e) {
+    entry.className = 'entry err';
+    entry.innerHTML = `<strong>İstek başarısız</strong><pre>${e.message}</pre>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>

@@ -270,9 +270,17 @@ python scripts/seed_stock.py bulut-event-siparis-sistemi
 
 ### Test siparişi gönder
 
+Komut satırından:
+
 ```bash
 python scripts/send_orders.py <ApiUrl> 5
 ```
+
+Veya tarayıcıdan: `web/test-arayuzu.html` dosyasını aç (örn. `python -m http.server`
+ile yerelde servis et), API URL alanına deploy çıktısındaki `ApiUrl`'i
+yapıştır, formu doldurup "Sipariş Gönder"e bas. API Gateway CORS
+(`AllowOrigin: '*'`) ile yapılandırıldığı için tarayıcıdan doğrudan istek
+atılabilir.
 
 Her sipariş için: `Orders` tablosuna kayıt düşer, SNS'e yayın yapılır,
 Stock tablosunda P1 adedi düşer, Notifications tablosuna bildirim yazılır.
@@ -390,6 +398,7 @@ tests/test_order_service.py    # doğrulama + SNS yayını için mock'lu unit te
 tests/test_stock_service.py    # stok düşürme mantığı için mock'lu unit test
 tests/test_notification_service.py  # bildirim kaydı mantığı için mock'lu unit test
 docs/demo_video_script.md      # 8-10 dk demo videosu için sahne sahne senaryo
+web/test-arayuzu.html          # bağımsız, tek dosyalık tarayıcı test arayüzü
 ```
 
 Testleri çalıştırmak için: `python tests/test_order_service.py`,

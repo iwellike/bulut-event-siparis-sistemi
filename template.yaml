@@ -14,6 +14,12 @@ Globals:
         ORDERS_TABLE: !Ref OrdersTable
         STOCK_TABLE: !Ref StockTable
         NOTIFICATIONS_TABLE: !Ref NotificationsTable
+  Api:
+    # Tarayıcıdan (web/test-arayuzu.html) doğrudan test isteği atılabilsin diye.
+    Cors:
+      AllowMethods: "'POST,OPTIONS'"
+      AllowHeaders: "'Content-Type'"
+      AllowOrigin: "'*'"
 
 Resources:
 
