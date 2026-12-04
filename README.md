@@ -65,7 +65,13 @@ Proje, dersin 15. konusunda tanımlanan gereksinimleri karşılar:
 | Sipariş, stok, bildirim servisleri mesaj kuyruğu üzerinden haberleşir | ✅ SNS fan-out + 2x SQS |
 | AWS SQS/SNS veya Google Pub/Sub kullanımı | ✅ AWS SNS + SQS |
 | Bulut fonksiyonları | ✅ AWS Lambda (3 fonksiyon) |
-| Bir servis kapalıyken mesajların kaybolmadığını gösteren test | ✅ Bölüm 6 |
+| Bir servis kapalıyken mesajların kaybolmadığını gösteren test | ✅ Bölüm 6 — gerçek deploy üzerinde çalıştırıldı |
+| GitHub deposu + README | ✅ bu depo |
+| Mimari diyagramı | ✅ Bölüm 2 (mermaid) |
+| 5-10 sayfalık proje raporu (README'ye gömülü) | ✅ bu dosyanın tamamı |
+| 8-10 dk sesli demo videosu | ⏳ [docs/demo_video_script.md](docs/demo_video_script.md) hazır, kayıt bekliyor |
+| Bütçe uyarısı | ✅ Bölüm 4 + 5 (1$ limit, 0.01$ üzeri anlık e-posta) |
+| Proje bitince kaynakların silinmesi | ✅ Bölüm 5 — `sam delete` |
 
 ## 2. Mimari
 
@@ -89,8 +95,8 @@ flowchart LR
 
     StockQ -.kuyruk derinliği.-> Alarms{{CloudWatch\nAlarmlar}}
     NotifQ -.kuyruk derinliği.-> Alarms
-    StockDLQ -.>= 1 mesaj.-> Alarms
-    NotifDLQ -.>= 1 mesaj.-> Alarms
+    StockDLQ -.en az 1 mesaj.-> Alarms
+    NotifDLQ -.en az 1 mesaj.-> Alarms
     Alarms --> OpsTopic[[SNS Topic\nOpsAlerts]]
     OpsTopic -->|email| Dev([Geliştirici])
 ```
