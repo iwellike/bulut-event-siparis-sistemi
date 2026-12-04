@@ -11,7 +11,12 @@ UUID=$(aws lambda list-event-source-mappings --function-name "$FUNCTION_NAME" \
 
 if [ "$ACTION" = "disable" ]; then
   aws lambda update-event-source-mapping --uuid "$UUID" --no-enabled
+  # AWS, "disabled" durumuna gectikten sonra bile pollerin tamamen durmasi
+  # icin birkac saniye alabilir (dokumante edilmis davranis). Demo sirasinda
+  # "disable" ile ardindan siparis gondermek arasinda en az 60 sn birak,
+  # yoksa son birkac mesaj yine islenip kuyrukta hic birikme gormeyebilirsin.
   echo "Notification servisi DURDURULDU (mesajlar SQS kuyruğunda birikecek)"
+  echo "UYARI: Poller'ın tamamen durması ~60 sn sürebilir, sipariş göndermeden önce bekle."
 elif [ "$ACTION" = "enable" ]; then
   aws lambda update-event-source-mapping --uuid "$UUID" --enabled
   echo "Notification servisi TEKRAR AKTİF (kuyruktaki mesajlar işlenecek)"

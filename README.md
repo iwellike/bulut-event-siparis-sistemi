@@ -9,7 +9,7 @@ asenkron yürütüldüğü bir sistem. Bir servis geçici olarak durdurulduğund
 (bakım, hata, deploy) üretilen olaylar kuyrukta kalıcı olarak bekler ve
 servis geri döndüğünde kaybolmadan işlenir.
 
-Demo videosu: `TODO: link buraya eklenecek`
+Demo videosu: `TODO: link buraya eklenecek` (çekim senaryosu: [docs/demo_video_script.md](docs/demo_video_script.md))
 
 ---
 
@@ -380,8 +380,15 @@ src/notification_service/app.py# SQS -> bildirim kaydı
 scripts/seed_stock.py          # başlangıç stok verisi
 scripts/send_orders.py         # test siparişi gönderici
 scripts/toggle_notification_service.sh  # demo için servisi aç/kapat
+tests/test_order_service.py    # doğrulama + SNS yayını için mock'lu unit test
 tests/test_stock_service.py    # stok düşürme mantığı için mock'lu unit test
+tests/test_notification_service.py  # bildirim kaydı mantığı için mock'lu unit test
+docs/demo_video_script.md      # 8-10 dk demo videosu için sahne sahne senaryo
 ```
+
+Testleri çalıştırmak için: `python tests/test_order_service.py`,
+`python tests/test_stock_service.py`, `python tests/test_notification_service.py`
+(üçü de gerçek AWS'e bağlanmaz, boto3 mock'lanır).
 
 ## 10. Olası geliştirmeler
 
