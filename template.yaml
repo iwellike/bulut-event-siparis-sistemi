@@ -21,15 +21,33 @@ Resources:
   OrderEventsTopic:
     Type: AWS::SNS::Topic
 
+  # Dead Letter Queue'lar: bir mesaj art arda (maxReceiveCount) işlenemezse
+  # sessizce kaybolmaz, buraya taşınır ve 14 gün saklanır (manuel inceleme için).
+  StockDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600  # 14 gün
+
+  NotificationDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600  # 14 gün
+
   StockQueue:
     Type: AWS::SQS::Queue
     Properties:
       VisibilityTimeout: 30
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt StockDLQ.Arn
+        maxReceiveCount: 3
 
   NotificationQueue:
     Type: AWS::SQS::Queue
     Properties:
       VisibilityTimeout: 30
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt NotificationDLQ.Arn
+        maxReceiveCount: 3
 
   StockQueuePolicy:
     Type: AWS::SQS::QueuePolicy
@@ -154,6 +172,83 @@ Resources:
             BatchSize: 5
             Enabled: true
 
+  # ---------- Gözlemlenebilirlik: kuyruk sağlığı için e-posta uyarıları ----------
+  OpsAlertsTopic:
+    Type: AWS::SNS::Topic
+
+  OpsAlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref OpsAlertsTopic
+      Protocol: email
+      Endpoint: meliketikir012@gmail.com
+
+  # Bir mesaj 3 denemeden sonra DLQ'ya düşerse (kalıcı hata), anında uyar.
+  StockDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: StockDLQ'da işlenemeyen mesaj var
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt StockDLQ.QueueName}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref OpsAlertsTopic]
+
+  NotificationDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: NotificationDLQ'da işlenemeyen mesaj var
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt NotificationDLQ.QueueName}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref OpsAlertsTopic]
+
+  # Kuyrukta 3 dakika boyunca sürekli mesaj birikmesi = tüketici muhtemelen çalışmıyor.
+  StockQueueBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: StockQueue'da sürekli mesaj birikiyor (Stock servisi çalışmıyor olabilir)
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt StockQueue.QueueName}
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref OpsAlertsTopic]
+
+  NotificationQueueBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: NotificationQueue'da sürekli mesaj birikiyor (Notification servisi çalışmıyor olabilir)
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt NotificationQueue.QueueName}
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref OpsAlertsTopic]
+
 Outputs:
   ApiUrl:
     Description: Order servisi POST endpoint
@@ -166,3 +261,10 @@ Outputs:
     Value: !Ref NotificationQueue
   NotificationFunctionName:
     Value: !Ref NotificationServiceFunction
+  StockDLQUrl:
+    Value: !Ref StockDLQ
+  NotificationDLQUrl:
+    Value: !Ref NotificationDLQ
+  OpsAlertsTopicArn:
+    Description: Kuyruk sağlığı e-posta uyarılarının gittiği SNS topic
+    Value: !Ref OpsAlertsTopic

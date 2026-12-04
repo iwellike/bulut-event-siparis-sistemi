@@ -81,9 +81,18 @@ flowchart LR
 
     StockQ --> StockFn[Stock Service\nLambda]
     StockFn -->|update_item| StockDB[(Stock\nDynamoDB)]
+    StockQ -.3 başarısız deneme.-> StockDLQ[(SQS\nStockDLQ)]
 
     NotifQ --> NotifFn[Notification Service\nLambda]
     NotifFn -->|put_item| NotifDB[(Notifications\nDynamoDB)]
+    NotifQ -.3 başarısız deneme.-> NotifDLQ[(SQS\nNotificationDLQ)]
+
+    StockQ -.kuyruk derinliği.-> Alarms{{CloudWatch\nAlarmlar}}
+    NotifQ -.kuyruk derinliği.-> Alarms
+    StockDLQ -.>= 1 mesaj.-> Alarms
+    NotifDLQ -.>= 1 mesaj.-> Alarms
+    Alarms --> OpsTopic[[SNS Topic\nOpsAlerts]]
+    OpsTopic -->|email| Dev([Geliştirici])
 ```
 
 ### Bileşenler
@@ -133,7 +142,40 @@ Bu projede bu davranış, Notification servisinin SQS tetikleyicisi
 bilerek devre dışı bırakılıp (`scripts/toggle_notification_service.sh disable`)
 sipariş gönderilerek, ardından tekrar aktif edilip
 (`... enable`) biriken mesajların işlendiğinin gösterilmesiyle test
-edilmiştir (bkz. Bölüm 5).
+edilmiştir (bkz. Bölüm 6).
+
+### Dayanıklılık: Dead Letter Queue (DLQ)
+
+Kuyruk kalıcılığı, bir tüketicinin **geçici** olarak kapalı olduğu
+durumu kapsar. Peki ya mesaj işlenirken **kalıcı** bir hata oluşursa
+(örn. kod hatası, bozuk veri)? Bu durumda Lambda mesajı sürekli yeniden
+dener ve mesaj sonsuza kadar kuyrukta döner, hiç görünmez olmaz ama fark
+edilmez de. Bunu önlemek için her kuyruğa (`StockQueue`,
+`NotificationQueue`) bir **Dead Letter Queue** (`StockDLQ`,
+`NotificationDLQ`) ve `RedrivePolicy` (`maxReceiveCount: 3`)
+tanımlanmıştır: bir mesaj 3 kez işlenmeyi başaramazsa otomatik olarak
+DLQ'ya taşınır, orada 14 gün saklanır ve **kaybolmadan** manuel
+incelemeye hazır bekler.
+
+### Gözlemlenebilirlik: CloudWatch Alarmları + e-posta uyarısı
+
+Mesajların kaybolmadığını göstermek, sorunu **fark etmeyi** de
+gerektirir — aksi halde kuyrukta sessizce biriken mesajlar kimse
+bakmadıkça görünmez kalır. Bu yüzden `OpsAlertsTopic` adlı bir SNS
+topic'e (sipariş olaylarını taşıyan `OrderEventsTopic`'ten farklı,
+sadece operasyonel uyarılar için) e-posta aboneliği tanımlanmış ve dört
+CloudWatch Alarmı bu topic'e bağlanmıştır:
+
+| Alarm | Tetiklenme koşulu | Anlamı |
+|---|---|---|
+| `StockDLQAlarm` | StockDLQ'da ≥1 mesaj | Stok mesajı kalıcı olarak başarısız oldu |
+| `NotificationDLQAlarm` | NotificationDLQ'da ≥1 mesaj | Bildirim mesajı kalıcı olarak başarısız oldu |
+| `StockQueueBacklogAlarm` | StockQueue'da 3 dakika boyunca ≥5 mesaj | Stock servisi muhtemelen çalışmıyor |
+| `NotificationQueueBacklogAlarm` | NotificationQueue'da 3 dakika boyunca ≥5 mesaj | Notification servisi muhtemelen çalışmıyor |
+
+Böylece Bölüm 6'daki testte elle AWS konsolundan kuyruk derinliğine
+bakmak yerine, gerçek bir üretim ortamında bu durum otomatik olarak
+e-posta ile bildirilir.
 
 ## 3. Güvenlik
 
@@ -254,20 +296,31 @@ gösterilen adımlar:
 5. Kuyruktaki mesajların saniyeler içinde işlendiği ve
    `Notifications` tablosunda 5 kaydın oluştuğu gösterilir.
 
-### Beklenen/gözlenen durum tablosu
+### Gerçek deploy üzerinde çalıştırılmış test sonucu
 
-| Adım | NotificationQueue "Messages available" | Notifications tablosu kayıt sayısı | Stock tablosu P1 adedi |
+Bu senaryo, `eu-north-1` bölgesinde gerçekten deploy edilmiş sistem
+üzerinde AWS CLI ile çalıştırılmış ve çıktılar aşağıdaki gibi
+doğrulanmıştır (başlangıç stoğu 100, önceden 10 sipariş işlenmişti):
+
+| Adım | NotificationQueue `ApproximateNumberOfMessages` | Notifications tablosu kayıt sayısı | Stock tablosu P1 adedi |
 |---|---|---|---|
-| Başlangıç | 0 | 0 | 100 |
-| Notification servisi kapatılır | 0 | 0 | 100 |
-| 5 sipariş gönderilir | **5** (kuyrukta birikir) | 0 (henüz işlenmedi) | 95 (Stock servisi hâlâ aktif) |
-| Notification servisi tekrar açılır | 0 (saniyeler içinde boşalır) | **5** (hepsi işlendi) | 95 |
+| Notification servisi kapatılır (`update-event-source-mapping --no-enabled`), poller'ın tamamen durması için 60 sn beklenir | 0 | 10 | 90 |
+| 5 yeni sipariş gönderilir (`send_orders.py`) | **5** (kuyrukta birikti, işlenmedi) | **10** (değişmedi) | **85** (Stock servisi bağımsız çalışmaya devam etti) |
+| Notification servisi tekrar açılır (`--enabled`), ~45 sn beklenir | **0** (tamamen boşaldı) | **15** (5 yeni kayıt eklendi, hiçbiri kaybolmadı) | 85 |
 
-Bu tablo, mesajların Notification servisi kapalıyken **silinmediğini**,
-sadece kuyrukta beklediğini ve servis geri geldiğinde **tam ve sırasız
-kayıp olmadan** işlendiğini gösterir. Aynı senaryo Stock Service için de
-tekrarlanabilir (`StockServiceFunction` durdurulup sipariş gönderilir);
-bu durumda Notification servisi yine bağımsız çalışır.
+Not: Lambda'nın SQS poller'ı, event source mapping "disabled" durumuna
+geçtikten sonra bile birkaç saniye daha çalışmaya devam edebilir (AWS'nin
+dokümante edilmiş davranışı); bu yüzden devre dışı bırakma ile sipariş
+gönderme arasında yeterli süre (bu testte 60 sn) beklenmiştir. Aynı
+şekilde `ApproximateNumberOfMessages` metriği de "yaklaşık" olduğu için
+güncellenmesi ~30-60 saniye gecikebilir — bu nedenle tabloda metriğin
+gerçek işlemden sonra okunduğu an not edilmiştir.
+
+Bu sonuç, mesajların Notification servisi kapalıyken **silinmediğini**,
+sadece kuyrukta beklediğini ve servis geri geldiğinde **tam ve kayıpsız**
+işlendiğini kanıtlar. Aynı senaryo Stock Service için de tekrarlanabilir
+(`StockServiceFunction`'ın event source mapping'i durdurulup sipariş
+gönderilir); bu durumda Notification servisi yine bağımsız çalışır.
 
 ## 7. Sonuçlar
 
@@ -277,15 +330,18 @@ bu durumda Notification servisi yine bağımsız çalışır.
   paralel şekilde aynı olayı işler (ikisi de aynı SNS mesajından
   beslenir, biri diğerini beklemez).
 - Devre dışı bırakılan tüketici testinde (Bölüm 6), kuyrukta biriken
-  mesaj sayısı AWS konsolu → SQS → `NotificationQueue` →
-  "Messages available" metriğinden izlenebilir; tüketici tekrar
+  mesaj sayısı AWS konsolu veya CLI → SQS → `NotificationQueue` →
+  `ApproximateNumberOfMessages` metriğinden izlenebilir; tüketici tekrar
   açıldığında bu sayı sıfıra düşer ve tüm `Notifications` kayıtları
-  eksiksiz oluşur.
+  eksiksiz oluşur. Bu, `eu-north-1` üzerinde gerçek bir deploy'da
+  doğrulanmıştır (Bölüm 6).
 - Yetersiz stok durumunda (`tests/test_stock_service.py` ile mock'lanarak
   doğrulanmıştır) `ConditionalCheckFailedException` yutulur ve mesaj
   kuyruktan düşer — stok asla negatife düşmez, ama sipariş de sonsuza
-  kadar yeniden denenmez (gerçek sistemde bu durum bir DLQ'ya
-  yönlendirilip manuel incelenmelidir, bkz. Bölüm 10).
+  kadar yeniden denenmez. Kalıcı bir hata (3 başarısız deneme) durumunda
+  mesaj artık sessizce kaybolmaz; `StockDLQ`'ya taşınır ve
+  `StockDLQAlarm` e-posta ile uyarır (bkz. Bölüm 2 — Dayanıklılık/
+  Gözlemlenebilirlik alt başlıkları).
 
 ## 8. Kısıtlar ve Öğrenilenler
 
@@ -300,11 +356,19 @@ bu durumda Notification servisi yine bağımsız çalışır.
   etmez. Bu projede sipariş işleme sırası önemli olmadığından (her
   sipariş bağımsız işlenir) bu bir sorun değildir; sıra önemli olsaydı
   FIFO SQS kuyruğu gerekirdi.
-- **Gözlemlenebilirlik:** Mesajların kaybolmadığını kanıtlamak için AWS
-  konsolu (SQS metrikleri, DynamoDB tabloları, CloudWatch Logs) yeterli
-  oldu; ayrı bir izleme/alarm sistemi bu proje kapsamında kurulmadı,
-  gerçek bir üretim sisteminde kuyruk derinliği için CloudWatch Alarm
-  eklenmesi beklenirdi.
+- **Gözlemlenebilirlik:** İlk sürümde sadece AWS konsolu/CLI ile manuel
+  izleme vardı; ikinci iterasyonda DLQ + CloudWatch Alarm + SNS e-posta
+  uyarısı eklendi (bkz. Bölüm 2). Alarmların `ApproximateNumberOfMessages`
+  gibi "yaklaşık" CloudWatch metriklerine dayanması nedeniyle tetiklenme
+  gecikmesi (~1 dakikaya kadar) olabileceği gözlemlenmiştir — kritik bir
+  sistemde bu, alarm eşiklerinin biraz daha toleranslı seçilmesini
+  gerektirir.
+- **SNS e-posta aboneliği manuel onay ister:** `OpsAlertsTopic`'e
+  eklenen e-posta aboneliği, CloudFormation tarafından otomatik
+  aktifleştirilemez; AWS, abonenin gerçekten o e-postanın sahibi
+  olduğunu doğrulamak için bir onay linki gönderir ve alarm e-postaları
+  bu link tıklanana kadar iletilmez. Bu, IaC ile tam otomatikleştirilemeyen,
+  insan onayı gerektiren tek adımdır.
 
 ## 9. Proje yapısı
 
@@ -321,14 +385,14 @@ tests/test_stock_service.py    # stok düşürme mantığı için mock'lu unit t
 
 ## 10. Olası geliştirmeler
 
-- Her SQS kuyruğuna bir Dead Letter Queue (DLQ) eklenip, art arda
-  başarısız olan mesajların ayrıca izlenmesi.
-- Notification servisinin gerçekten SES ile e-posta göndermesi.
+- Notification servisinin gerçekten SES ile e-posta göndermesi (şu anda
+  sadece DynamoDB'ye kayıt + log).
 - Sipariş durumu güncellemelerinin (CREATED → STOCK_RESERVED →
   NOTIFIED) ayrı bir "order status" SQS kuyruğu ile Order Service'e
   geri bildirilmesi (saga pattern).
 - API Gateway'e bir yetkilendirici (API Key veya Cognito) eklenmesi.
-- Kuyruk derinliği için CloudWatch Alarm kurulması.
+- DLQ'ya düşen mesajların otomatik yeniden işlenmesi için bir
+  "redrive" Lambda'sı (şu an manuel inceleme + `aws sqs start-message-move-task` gerekiyor).
 
 ## Kaynaklar
 
