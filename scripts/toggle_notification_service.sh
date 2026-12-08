@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Notification servisini "kapatıp açmak" için kullanılır (demo videosu için).
-# Kullanım: ./toggle_notification_service.sh <enable|disable> <NotificationServiceFunction-adı>
+# Bir servisin SQS tetikleyicisini "kapatıp açmak" için kullanılır (demo videosu için).
+# Herhangi bir fonksiyon adıyla çalışır; bkz. README Bölüm 6 (Notification) ve 6.1 (Stock).
+# Kullanım: ./toggle_notification_service.sh <enable|disable> <StockServiceFunction veya NotificationServiceFunction adı>
 set -euo pipefail
 
 ACTION=$1          # enable | disable
