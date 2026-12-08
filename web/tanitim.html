@@ -244,6 +244,39 @@
     color:var(--text); margin-top:4px;
   }
   .console-link:hover{border-color:var(--orange); color:var(--orange2);}
+
+  /* ---------- LIVE TABLES ---------- */
+  .lt-panel{border:1px solid var(--border); border-radius:16px; background:var(--card); overflow:hidden;}
+  .lt-tabs{display:flex; flex-wrap:wrap; border-bottom:1px solid var(--border);}
+  .lt-tab{
+    flex:1; min-width:140px; padding:16px 14px; font-size:.92rem; font-weight:700;
+    border:none; background:transparent; color:var(--muted); cursor:pointer;
+    border-right:1px solid var(--border); border-bottom:3px solid transparent;
+  }
+  .lt-tab:last-child{border-right:none;}
+  .lt-tab:hover{color:var(--text);}
+  .lt-tab.active{color:var(--orange2); border-bottom-color:var(--orange); background:var(--card2);}
+  .lt-toolbar{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px 20px; border-bottom:1px solid var(--border); flex-wrap:wrap;
+  }
+  .lt-status{font-size:.82rem; color:var(--muted); font-family:var(--mono);}
+  .lt-status.live{color:var(--green);}
+  .lt-status.bad{color:var(--red);}
+  #ltRefresh{
+    padding:8px 16px; border-radius:9px; border:1px solid var(--border); background:var(--card2);
+    color:var(--text); font-size:.85rem; font-weight:700; cursor:pointer;
+  }
+  #ltRefresh:hover{border-color:var(--orange); color:var(--orange2);}
+  #ltRefresh:disabled{opacity:.5; cursor:not-allowed;}
+  .lt-body{padding:0 20px 20px; overflow-x:auto;}
+  .lt-body table{width:100%; border-collapse:collapse; font-size:.82rem; min-width:520px;}
+  .lt-body th, .lt-body td{padding:10px 12px; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap;}
+  .lt-body th{color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.04em;}
+  .lt-body td{font-family:var(--mono); font-size:.8rem;}
+  .lt-body td.msg{font-family:var(--sans); white-space:normal; min-width:260px;}
+  .lt-body tr:first-child td{color:var(--orange2);}
+  .lt-empty{color:var(--muted); font-size:.88rem; padding:30px 0; text-align:center;}
 </style>
 </head>
 <body>
@@ -494,26 +527,25 @@
 <section>
   <div class="wrap">
     <div class="eyebrow">Doğrulama</div>
-    <h2>Sonucu AWS Console'da gör</h2>
-    <p class="lead">Yukarıda gönderdiğin sipariş, tek istekle üç bağımsız tabloya işlendi. Her birini tek tıkla aç, en üstteki (en yeni) kaydı göster.</p>
-    <div class="grid3">
-      <div class="console-card">
-        <span class="icon">🧾</span>
-        <h4>Orders tablosu</h4>
-        <p>Siparişin <code>CREATED</code> durumuyla yazıldığı kayıt.</p>
-        <a class="console-link" href="https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-OrdersTable-185DE9ZKVY5ET&tab=items" target="_blank" rel="noopener">AWS Console'da Aç →</a>
+    <h2>Sonucu canlı gör</h2>
+    <p class="lead">Yukarıda gönderdiğin sipariş, tek istekle üç bağımsız tabloya işlendi. Aşağıdaki panel, tabloları salt-okunur bir API üzerinden doğrudan buraya çeker — AWS Console'a geçmene gerek yok.</p>
+
+    <div class="lt-panel">
+      <div class="lt-tabs">
+        <button class="lt-tab active" data-table="orders">🧾 Orders</button>
+        <button class="lt-tab" data-table="stock">📦 Stock</button>
+        <button class="lt-tab" data-table="notifications">🔔 Notifications</button>
       </div>
-      <div class="console-card">
-        <span class="icon">📦</span>
-        <h4>Stock tablosu</h4>
-        <p>Sipariş edilen ürünün adedinin düştüğü kayıt.</p>
-        <a class="console-link" href="https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-StockTable-1XLPRD6P0M6FQ&tab=items" target="_blank" rel="noopener">AWS Console'da Aç →</a>
+      <div class="lt-toolbar">
+        <span id="ltStatus" class="lt-status">Yükleniyor…</span>
+        <button id="ltRefresh">⟳ Yenile</button>
       </div>
-      <div class="console-card">
-        <span class="icon">🔔</span>
-        <h4>Notifications tablosu</h4>
-        <p>Notification Service'in Stock'tan habersiz yazdığı bildirim kaydı.</p>
-        <a class="console-link" href="https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-NotificationsTable-LXK7VIHIXIL9&tab=items" target="_blank" rel="noopener">AWS Console'da Aç →</a>
+      <div class="lt-body">
+        <table>
+          <thead id="ltHead"></thead>
+          <tbody id="ltBody"></tbody>
+        </table>
+        <div id="ltEmpty" class="lt-empty" style="display:none;">Henüz kayıt yok.</div>
       </div>
     </div>
   </div>
@@ -529,6 +561,10 @@
 </footer>
 
 <script>
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 async function sendOrder() {
   const btn = document.getElementById('sendBtn');
   const log = document.getElementById('log');
@@ -545,7 +581,7 @@ async function sendOrder() {
   btn.disabled = true;
   const entry = document.createElement('div');
   entry.className = 'entry';
-  entry.innerHTML = `<div class="etitle">Gönderiliyor…</div><pre>${JSON.stringify(payload)}</pre>`;
+  entry.innerHTML = `<div class="etitle">Gönderiliyor…</div><pre>${escapeHtml(JSON.stringify(payload))}</pre>`;
   log.prepend(entry);
 
   try {
@@ -556,14 +592,63 @@ async function sendOrder() {
     });
     const data = await res.json();
     entry.className = 'entry ' + (res.ok ? 'ok' : 'err');
-    entry.innerHTML = `<div class="etitle"><span>${res.ok ? '✓ Başarılı' : '✕ Hata'} — ${res.status}</span><span>${new Date().toLocaleTimeString()}</span></div><pre>${JSON.stringify(data, null, 2)}</pre>`;
+    entry.innerHTML = `<div class="etitle"><span>${res.ok ? '✓ Başarılı' : '✕ Hata'} — ${res.status}</span><span>${new Date().toLocaleTimeString()}</span></div><pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+    if (res.ok) loadTable(ltCurrent);
   } catch (e) {
     entry.className = 'entry err';
-    entry.innerHTML = `<div class="etitle">✕ İstek başarısız</div><pre>${e.message}</pre>`;
+    entry.innerHTML = `<div class="etitle">✕ İstek başarısız</div><pre>${escapeHtml(e.message)}</pre>`;
   } finally {
     btn.disabled = false;
   }
 }
+
+const LT_COLUMNS = {
+  orders: [['orderId', 'Order ID'], ['productId', 'Ürün'], ['quantity', 'Adet'], ['customer', 'Müşteri'], ['status', 'Durum'], ['createdAt', 'Oluşturulma']],
+  stock: [['productId', 'Ürün'], ['quantity', 'Stok Adedi']],
+  notifications: [['orderId', 'Order ID'], ['message', 'Mesaj'], ['sentAt', 'Gönderilme']],
+};
+let ltCurrent = 'orders';
+
+function ltApiBase() {
+  return document.getElementById('apiUrl').value.trim().replace(/\/orders\/?$/, '');
+}
+
+async function loadTable(name) {
+  ltCurrent = name;
+  document.querySelectorAll('.lt-tab').forEach(b => b.classList.toggle('active', b.dataset.table === name));
+  const status = document.getElementById('ltStatus');
+  const empty = document.getElementById('ltEmpty');
+  const head = document.getElementById('ltHead');
+  const body = document.getElementById('ltBody');
+  const cols = LT_COLUMNS[name];
+  status.textContent = 'Yükleniyor…';
+  status.className = 'lt-status';
+  try {
+    const res = await fetch(`${ltApiBase()}/${name}`);
+    const items = await res.json();
+    head.innerHTML = '<tr>' + cols.map(([, label]) => `<th>${escapeHtml(label)}</th>`).join('') + '</tr>';
+    if (!items.length) {
+      body.innerHTML = '';
+      empty.style.display = 'block';
+    } else {
+      empty.style.display = 'none';
+      body.innerHTML = items.map(item => '<tr>' + cols.map(([key]) => {
+        const v = item[key];
+        const display = (key === 'createdAt' || key === 'sentAt') && v ? new Date(v).toLocaleString('tr-TR') : (v ?? '—');
+        return `<td class="${key === 'message' ? 'msg' : ''}">${escapeHtml(display)}</td>`;
+      }).join('') + '</tr>').join('');
+    }
+    status.textContent = `${items.length} kayıt — ${new Date().toLocaleTimeString('tr-TR')}`;
+    status.className = 'lt-status live';
+  } catch (e) {
+    status.textContent = 'Yüklenemedi: ' + e.message;
+    status.className = 'lt-status bad';
+  }
+}
+
+document.querySelectorAll('.lt-tab').forEach(btn => btn.addEventListener('click', () => loadTable(btn.dataset.table)));
+document.getElementById('ltRefresh').addEventListener('click', () => loadTable(ltCurrent));
+loadTable('orders');
 </script>
 
 </body>

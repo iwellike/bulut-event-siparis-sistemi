@@ -15,9 +15,9 @@ Globals:
         STOCK_TABLE: !Ref StockTable
         NOTIFICATIONS_TABLE: !Ref NotificationsTable
   Api:
-    # Tarayıcıdan (web/test-arayuzu.html) doğrudan test isteği atılabilsin diye.
+    # Tarayıcıdan (web/test-arayuzu.html, web/tanitim.html) doğrudan istek atılabilsin diye.
     Cors:
-      AllowMethods: "'POST,OPTIONS'"
+      AllowMethods: "'GET,POST,OPTIONS'"
       AllowHeaders: "'Content-Type'"
       AllowOrigin: "'*'"
 
@@ -177,6 +177,27 @@ Resources:
             Queue: !GetAtt NotificationQueue.Arn
             BatchSize: 5
             Enabled: true
+
+  # ---------- View Service: salt okunur GET, sunum sayfasının tabloları canlı göstermesi için ----------
+  ViewServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/view_service/
+      Handler: app.handler
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref OrdersTable}
+        - DynamoDBReadPolicy: {TableName: !Ref StockTable}
+        - DynamoDBReadPolicy: {TableName: !Ref NotificationsTable}
+      Events:
+        ViewOrders:
+          Type: Api
+          Properties: {Path: /orders, Method: get}
+        ViewStock:
+          Type: Api
+          Properties: {Path: /stock, Method: get}
+        ViewNotifications:
+          Type: Api
+          Properties: {Path: /notifications, Method: get}
 
   # ---------- Gözlemlenebilirlik: kuyruk sağlığı için e-posta uyarıları ----------
   OpsAlertsTopic:
