@@ -86,10 +86,12 @@ flowchart LR
     Topic --> NotifQ[(SQS\nNotificationQueue)]
 
     StockQ --> StockFn[Stock Service\nLambda]
+    StockFn -.orderId claim.-> ProcessedDB[(ProcessedOrders\nDynamoDB)]
     StockFn -->|update_item| StockDB[(Stock\nDynamoDB)]
     StockQ -.3 başarısız deneme.-> StockDLQ[(SQS\nStockDLQ)]
 
     NotifQ --> NotifFn[Notification Service\nLambda]
+    NotifFn -.orderId claim.-> ProcessedDB
     NotifFn -->|put_item| NotifDB[(Notifications\nDynamoDB)]
     NotifQ -.3 başarısız deneme.-> NotifDLQ[(SQS\nNotificationDLQ)]
 
@@ -107,8 +109,9 @@ flowchart LR
 |---|---|---|
 | Order Service | API Gateway + Lambda (Python) | Siparişi alır, `Orders` tablosuna yazar, `OrderEvents` SNS topic'ine yayınlar |
 | Mesajlaşma | SNS (fan-out) + 2x SQS | Tek bir olayı Stock ve Notification servislerine **aynı anda, bağımsız** kopyalar olarak dağıtır |
-| Stock Service | SQS trigger + Lambda | Kuyruktan siparişi okur, `Stock` tablosunda ilgili ürünün adedini düşürür |
-| Notification Service | SQS trigger + Lambda | Kuyruktan siparişi okur, `Notifications` tablosuna bildirim kaydı yazar (gerçek sistemde SES/SMS olurdu) |
+| Stock Service | SQS trigger + Lambda | Kuyruktan siparişi okur, `orderId` ile idempotency kontrolü yapar, `Stock` tablosunda ilgili ürünün adedini düşürür |
+| Notification Service | SQS trigger + Lambda | Kuyruktan siparişi okur, `orderId` ile idempotency kontrolü yapar, `Notifications` tablosuna bildirim kaydı yazar (gerçek sistemde SES/SMS olurdu) |
+| View Service | API Gateway (GET) + Lambda | `Orders`/`Stock`/`Notifications` tablolarını salt okunur tarar, sunum sayfasının canlı tablo panelini besler |
 
 ### Neden SNS + SQS birlikte (fan-out), neden tek SQS değil?
 
@@ -130,12 +133,16 @@ kendi tüketme hızında, birbirinden habersiz işler.
    olmadığıyla ilgilenmez.
 3. SNS, mesajı **eş zamanlı olarak** her iki aboneye (StockQueue,
    NotificationQueue) birer kopya halinde iletir.
-4. Stock Service, kendi kuyruğundan mesajı okur ve `Stock` tablosunda
-   `UpdateExpression` + `ConditionExpression` ile **atomik ve koşullu**
-   bir düşürme işlemi yapar (yetersiz stok durumunda hata yutulur, mesaj
-   başarıyla işlenmiş sayılır — bkz. `src/stock_service/app.py`).
+4. Stock Service, kendi kuyruğundan mesajı okur; önce `orderId`'yi
+   `ProcessedOrdersTable`'da koşullu olarak "claim" eder (aynı sipariş
+   ikinci kez teslim edilirse burada atlanır — bkz. Bölüm 8), ardından
+   `Stock` tablosunda `UpdateExpression` + `ConditionExpression` ile
+   **atomik ve koşullu** bir düşürme işlemi yapar (yetersiz stok
+   durumunda hata yutulur, mesaj başarıyla işlenmiş sayılır — bkz.
+   `src/stock_service/app.py`).
 5. Notification Service, kendi kuyruğundan **bağımsız olarak** aynı
-   mesajı okur ve `Notifications` tablosuna bir bildirim kaydı yazar.
+   mesajı okur, aynı şekilde `orderId`'yi claim eder ve `Notifications`
+   tablosuna bir bildirim kaydı yazar.
 6. Adım 4 ve 5 birbirini beklemez; biri yavaşsa veya durdurulmuşsa diğeri
    etkilenmez (bkz. Bölüm 6).
 
@@ -193,16 +200,20 @@ sadece kendi ihtiyacı olan kaynağa erişir:
 |---|---|---|
 | Order Service | `DynamoDBCrudPolicy` | sadece `OrdersTable` |
 | Order Service | `SNSPublishMessagePolicy` | sadece `OrderEventsTopic`, sadece `Publish` |
-| Stock Service | `DynamoDBCrudPolicy` | sadece `StockTable` |
-| Notification Service | `DynamoDBCrudPolicy` | sadece `NotificationsTable` |
+| Stock Service | `DynamoDBCrudPolicy` | `StockTable` + `ProcessedOrdersTable` (idempotency claim için) |
+| Notification Service | `DynamoDBCrudPolicy` | `NotificationsTable` + `ProcessedOrdersTable` (idempotency claim için) |
+| View Service | `DynamoDBReadPolicy` ×3 | `OrdersTable`, `StockTable`, `NotificationsTable` — **yazma izni yok**, sadece `Scan`/`GetItem` |
 
 Stock Service ve Notification Service, SNS'i veya birbirinin tablosunu
 göremez; sadece kendi SQS kuyruğunu tüketebilir (SAM'in otomatik ürettiği
 SQS trigger izni ile). SQS kuyruklarına mesaj yazma izni de kuyruk
 politikasında (`StockQueuePolicy`, `NotificationQueuePolicy`) sadece
 `OrderEventsTopic`'in ARN'i ile sınırlandırılmıştır — başka hiçbir kaynak
-bu kuyruklara doğrudan mesaj yazamaz. API Gateway, herkese açık `POST
-/orders` dışında bir uç nokta sunmaz; kimlik doğrulama bu projenin
+bu kuyruklara doğrudan mesaj yazamaz. View Service, sunum sayfasının
+tabloları canlı göstermesi için eklendi; `DynamoDBReadPolicy` sayesinde
+hiçbir tabloya yazamaz, sadece okuyabilir (AWS kimlik bilgisi tarayıcıya
+hiç gömülmez). API Gateway, herkese açık `POST /orders` ve `GET`
+uç noktaları dışında bir şey sunmaz; kimlik doğrulama bu projenin
 kapsamı dışındadır (gerçek bir sistemde API Gateway'e bir yetkilendirici
 — API Key, Cognito veya IAM auth — eklenmelidir).
 
@@ -332,9 +343,25 @@ gerçek işlemden sonra okunduğu an not edilmiştir.
 
 Bu sonuç, mesajların Notification servisi kapalıyken **silinmediğini**,
 sadece kuyrukta beklediğini ve servis geri geldiğinde **tam ve kayıpsız**
-işlendiğini kanıtlar. Aynı senaryo Stock Service için de tekrarlanabilir
-(`StockServiceFunction`'ın event source mapping'i durdurulup sipariş
-gönderilir); bu durumda Notification servisi yine bağımsız çalışır.
+işlendiğini kanıtlar.
+
+### 6.1. Aynı senaryo Stock Service üzerinde (ders rehberinin orijinal testi)
+
+Ders rehberi bu testi "stok servisi kapalıyken mesajın kuyrukta beklemesi"
+olarak tarif eder ve kanıt olarak SQS konsolundaki `Number of messages
+available` değerini bekler. Aynı test, bu projede **Stock Service**
+üzerinde tekrarlanmış ve `eu-north-1`'deki gerçek deploy'da doğrulanmıştır:
+
+| Adım | StockQueue `Number of messages available` | Stock tablosu P1 adedi | Notifications kayıt sayısı |
+|---|---|---|---|
+| Stock servisi kapatılır (`update-event-source-mapping --no-enabled`), poller'ın tamamen durması için 60 sn beklenir | 0 | 94 | 4 |
+| 5 yeni sipariş gönderilir (`send_orders.py`) | **5** (kuyrukta birikti, işlenmedi) | **94** (değişmedi, stok düşmedi) | **9** (+5 — Notification servisi bağımsız çalışmaya devam etti) |
+| Stock servisi tekrar açılır (`--enabled`), kuyruk ~10 sn içinde boşaldı | **0** (tamamen boşaldı) | **89** (tam 5 adet düştü, kayıpsız) | 9 (değişmedi) |
+
+Bu sonuç, Stock servisi kapalıyken bile Notification servisinin ondan
+habersiz çalışmaya devam ettiğini (bağımsızlık) ve Stock servisi geri
+geldiğinde bekleyen 5 mesajın da kaybolmadan, tam olarak işlendiğini
+(94 → 89) kanıtlar — Bölüm 6'daki Notification testinin simetriği.
 
 ## 7. Sonuçlar
 
@@ -359,13 +386,21 @@ gönderilir); bu durumda Notification servisi yine bağımsız çalışır.
 
 ## 8. Kısıtlar ve Öğrenilenler
 
-- **At-least-once teslimat:** SQS varsayılan olarak bir mesajı birden
-  fazla teslim edebilir (örn. Lambda zaman aşımına uğrar ama işini
-  bitirmiştir). Bu projede `put_item`/`update_item` işlemleri doğası
-  gereği **idempotent** olduğu için (aynı `orderId` ile tekrar yazmak
-  veya aynı koşullu düşürmeyi tekrarlamak sonucu değiştirmez) bu risk
-  kabul edilebilir seviyededir; kritik bir ödeme sisteminde ayrıca bir
-  idempotency-key kontrolü gerekirdi.
+- **At-least-once teslimat → idempotency-key kontrolü:** SQS varsayılan
+  olarak bir mesajı birden fazla teslim edebilir (örn. Lambda zaman
+  aşımına uğrar ama işini bitirmiştir). Bu durumda Stock Service'in
+  `update_item` ile stoğu **tekrar düşürmesi** veya Notification
+  Service'in aynı sipariş için **ikinci bir bildirim kaydı** yazması
+  gerçek bir risktir — bu işlemler kendiliğinden idempotent değildir.
+  Bunu önlemek için ayrı bir `ProcessedOrdersTable` eklendi: her iki
+  servis de gerçek işi yapmadan önce `orderId` bazlı bir anahtarı
+  (`attribute_not_exists` koşuluyla) tek seferlik "claim" eder; aynı
+  mesaj ikinci kez gelirse koşullu yazma başarısız olur ve mesaj
+  sessizce atlanır (bkz. `src/stock_service/app.py`,
+  `src/notification_service/app.py` — `_already_processed`).
+  `eu-north-1`'deki gerçek deploy'da aynı `orderId` ile iki kez sipariş
+  gönderilerek doğrulanmıştır: stok tam olarak bir kez düştü, tek bir
+  bildirim kaydı oluştu.
 - **Sıra garantisi yok:** Standart SQS kuyrukları mesaj sırasını garanti
   etmez. Bu projede sipariş işleme sırası önemli olmadığından (her
   sipariş bağımsız işlenir) bu bir sorun değildir; sıra önemli olsaydı
@@ -389,21 +424,25 @@ gönderilir); bu durumda Notification servisi yine bağımsız çalışır.
 ```
 template.yaml                  # AWS SAM — tüm altyapı (IaC)
 src/order_service/app.py       # POST /orders -> DynamoDB + SNS publish
-src/stock_service/app.py       # SQS -> stok düşürme
-src/notification_service/app.py# SQS -> bildirim kaydı
+src/stock_service/app.py       # SQS -> stok düşürme (idempotency kontrollü)
+src/notification_service/app.py# SQS -> bildirim kaydı (idempotency kontrollü)
+src/view_service/app.py        # GET /orders, /stock, /notifications -> salt okunur sorgu
 scripts/seed_stock.py          # başlangıç stok verisi
 scripts/send_orders.py         # test siparişi gönderici
-scripts/toggle_notification_service.sh  # demo için servisi aç/kapat
+scripts/toggle_notification_service.sh  # demo için servisi aç/kapat (her iki servis için de kullanılabilir)
 tests/test_order_service.py    # doğrulama + SNS yayını için mock'lu unit test
-tests/test_stock_service.py    # stok düşürme mantığı için mock'lu unit test
-tests/test_notification_service.py  # bildirim kaydı mantığı için mock'lu unit test
+tests/test_stock_service.py    # stok düşürme + idempotency mantığı için mock'lu unit test
+tests/test_notification_service.py  # bildirim kaydı + idempotency mantığı için mock'lu unit test
+tests/test_view_service.py     # salt okunur sorgu mantığı için mock'lu unit test
 docs/demo_video_script.md      # 8-10 dk demo videosu için sahne sahne senaryo
 web/test-arayuzu.html          # bağımsız, tek dosyalık tarayıcı test arayüzü
+web/tanitim.html                # sunum/demo sayfası — mimari, test sonuçları, canlı test + tablo görünümü
 ```
 
 Testleri çalıştırmak için: `python tests/test_order_service.py`,
-`python tests/test_stock_service.py`, `python tests/test_notification_service.py`
-(üçü de gerçek AWS'e bağlanmaz, boto3 mock'lanır).
+`python tests/test_stock_service.py`, `python tests/test_notification_service.py`,
+`python tests/test_view_service.py`
+(hiçbiri gerçek AWS'e bağlanmaz, boto3 mock'lanır).
 
 ## 10. Olası geliştirmeler
 

@@ -1,4 +1,4 @@
-"""Notification service'in bildirim kaydı mantığı için tek self-check.
+"""Notification service'in bildirim kaydı + idempotency mantığı için tek self-check.
 Gerçek AWS'e bağlanmaz; boto3.resource mock'lanır. Çalıştırma: python tests/test_notification_service.py
 """
 import json
@@ -7,8 +7,11 @@ import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
+from botocore.exceptions import ClientError
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "notification_service"))
 os.environ["NOTIFICATIONS_TABLE"] = "fake-table"
+os.environ["PROCESSED_TABLE"] = "fake-processed-table"
 
 
 def _sqs_event(*orders):
@@ -18,10 +21,11 @@ def _sqs_event(*orders):
 class NotificationServiceTest(unittest.TestCase):
     def setUp(self):
         self.table = MagicMock()
+        self.processed_table = MagicMock()
         patcher = patch("boto3.resource")
         self.addCleanup(patcher.stop)
         mock_resource = patcher.start()
-        mock_resource.return_value.Table.return_value = self.table
+        mock_resource.return_value.Table.side_effect = [self.table, self.processed_table]
 
         sys.modules.pop("app", None)
         import app  # noqa: E402
@@ -49,6 +53,17 @@ class NotificationServiceTest(unittest.TestCase):
         self.app.handler(_sqs_event(order), None)
         item = self.table.put_item.call_args.kwargs["Item"]
         self.assertIn("anonim", item["message"])
+
+    def test_ayni_siparis_ikinci_kez_gelirse_tekrar_bildirim_yazilmaz(self):
+        order = {"orderId": "o4", "productId": "P1", "quantity": 1, "customer": "melike"}
+        self.app.handler(_sqs_event(order), None)
+        self.table.put_item.assert_called_once()
+
+        self.processed_table.put_item.side_effect = ClientError(
+            {"Error": {"Code": "ConditionalCheckFailedException", "Message": "x"}}, "PutItem"
+        )
+        self.app.handler(_sqs_event(order), None)
+        self.table.put_item.assert_called_once()  # ikinci teslimde hâlâ 1
 
 
 if __name__ == "__main__":
