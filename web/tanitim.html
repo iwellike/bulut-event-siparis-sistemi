@@ -104,6 +104,7 @@
   .branch{display:flex; flex-direction:column; align-items:center; gap:8px;}
   .branch-arrow{font-size:1.1rem; color:var(--muted);}
   .dlq-note{font-size:.72rem; color:var(--red); margin-top:4px;}
+  .idem-note{font-size:.72rem; color:var(--green); margin:2px 0;}
 
   /* ---------- STEP LIST ---------- */
   .steps{display:flex; flex-direction:column; gap:14px;}
@@ -148,7 +149,7 @@
   .tl-item:last-child .tl-line{display:none;}
   .tl-body{padding-bottom:28px;}
   .tl-body h4{margin:0 0 6px; font-size:.95rem;}
-  .tl-body .metrics{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
+  .metrics{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
   .metric{
     border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:.82rem;
     background:var(--card2); display:flex; flex-direction:column; min-width:140px;
@@ -337,6 +338,7 @@
             <div class="node msg"><div class="t">StockQueue</div><div class="s">SQS</div></div>
             <div class="branch-arrow">↓</div>
             <div class="node svc"><div class="t">Stock Service</div><div class="s">Lambda</div></div>
+            <div class="idem-note">✓ orderId claim → ProcessedOrders</div>
             <div class="branch-arrow">↓</div>
             <div class="node db"><div class="t">Stock</div><div class="s">DynamoDB</div></div>
             <div class="dlq-note">3 başarısız deneme → StockDLQ</div>
@@ -345,6 +347,7 @@
             <div class="node msg"><div class="t">NotificationQueue</div><div class="s">SQS</div></div>
             <div class="branch-arrow">↓</div>
             <div class="node svc"><div class="t">Notification Service</div><div class="s">Lambda</div></div>
+            <div class="idem-note">✓ orderId claim → ProcessedOrders</div>
             <div class="branch-arrow">↓</div>
             <div class="node db"><div class="t">Notifications</div><div class="s">DynamoDB</div></div>
             <div class="dlq-note">3 başarısız deneme → NotificationDLQ</div>
@@ -375,8 +378,8 @@
       <div class="step"><div class="num">1</div><p>İstemci <b>POST /orders</b> ile <code>{productId, quantity, customer}</code> gönderir.</p></div>
       <div class="step"><div class="num">2</div><p>Order Service, siparişi <b>Orders</b> tablosuna <code>CREATED</code> durumuyla yazar ve aynı nesneyi <b>OrderEvents</b> SNS topic'ine yayınlar. İstemciye <code>201 Created</code> döner — görevi burada biter.</p></div>
       <div class="step"><div class="num">3</div><p>SNS, mesajı <b>eş zamanlı</b> olarak hem StockQueue hem NotificationQueue'ya birer kopya halinde iletir (fan-out).</p></div>
-      <div class="step"><div class="num">4</div><p>Stock Service kendi kuyruğundan okur, <b>atomik + koşullu</b> bir <code>UpdateExpression</code> ile stok adedini düşürür.</p></div>
-      <div class="step"><div class="num">5</div><p>Notification Service, Stock'tan tamamen <b>habersiz</b>, kendi kuyruğundan aynı mesajı okuyup bildirim kaydı oluşturur.</p></div>
+      <div class="step"><div class="num">4</div><p>Stock Service kendi kuyruğundan okur, önce <b>orderId'yi claim eder</b> (idempotency — aynı mesaj ikinci kez gelirse burada atlanır), ardından <b>atomik + koşullu</b> bir <code>UpdateExpression</code> ile stok adedini düşürür.</p></div>
+      <div class="step"><div class="num">5</div><p>Notification Service, Stock'tan tamamen <b>habersiz</b>, kendi kuyruğundan aynı mesajı okur, aynı şekilde orderId'yi claim edip bildirim kaydı oluşturur.</p></div>
       <div class="step"><div class="num">6</div><p>Adım 4 ve 5 birbirini beklemez — biri yavaşlasa veya durdurulsa diğeri etkilenmez. Bu, bir sonraki bölümde canlı test edilen iddia.</p></div>
     </div>
   </div>
@@ -426,6 +429,77 @@
     <p class="lead" style="margin-top:8px; margin-bottom:0;">
       <span class="pill green">Sonuç</span>&nbsp; Mesajlar servis kapalıyken <b>silinmedi</b>, kuyrukta bekledi ve servis geri geldiğinde <b>tam ve kayıpsız</b> işlendi. Stock Service bu süreçte tamamen bağımsız çalışmaya devam etti.
     </p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Simetri Testi — Ders Rehberinin Orijinal Senaryosu</div>
+    <h2>Aynı test, Stock Service üzerinde</h2>
+    <p class="lead">Ders rehberi bu testi "stok servisi kapalıyken mesajın kuyrukta beklemesi" olarak tarif eder. Aynı senaryo, bu kez <b>Stock Service</b> durdurularak tekrarlandı — <b>eu-north-1</b>'de gerçek deploy üzerinde.</p>
+
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-dot-col"><div class="tl-dot"></div><div class="tl-line"></div></div>
+        <div class="tl-body">
+          <h4>1️⃣ Stock servisi durduruldu, poller'ın durması için 60 sn beklendi</h4>
+          <div class="metrics">
+            <div class="metric"><span class="k">StockQueue</span><span class="v">0</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">94</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">4</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot-col"><div class="tl-dot" style="background:var(--red);"></div><div class="tl-line"></div></div>
+        <div class="tl-body">
+          <h4>2️⃣ 5 yeni sipariş gönderildi — Stock servisi kapalıyken</h4>
+          <div class="metrics">
+            <div class="metric"><span class="k">StockQueue</span><span class="v chg">5 ⟵ birikti ("Number of messages available: 5")</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">94 (değişmedi)</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v chg">9 ⟵ bağımsız çalıştı</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot-col"><div class="tl-dot" style="background:var(--green);"></div></div>
+        <div class="tl-body">
+          <h4>3️⃣ Stock servisi yeniden açıldı, ~10 sn içinde kuyruk boşaldı</h4>
+          <div class="metrics">
+            <div class="metric"><span class="k">StockQueue</span><span class="v chg">0 ⟵ tamamen boşaldı</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v chg">89 ⟵ tam 5 adet düştü, kayıpsız</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">9 (değişmedi)</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:8px; margin-bottom:0;">
+      <span class="pill green">Sonuç</span>&nbsp; İki servis de birbirinden habersiz, bağımsız çalışıyor — hangisi durursa dursun, diğeri etkilenmiyor ve hiçbir mesaj kaybolmuyor.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">İdempotency</div>
+    <h2>Aynı mesaj iki kez gelirse ne olur?</h2>
+    <p class="lead">SQS "en az bir kez" teslim eder — aynı sipariş mesajı teorik olarak iki kez işlenebilir. Bunu önlemeyen bir sistemde stok iki kez düşer, bildirim iki kez yazılır.</p>
+    <div class="vs">
+      <div class="vs-card bad">
+        <h3>✕ Kontrol olmasa</h3>
+        <p>Stock Service <code>update_item</code>'ı tekrar çalıştırır → stok fazladan düşer. Notification Service yeni bir <code>notificationId</code> ile tekrar yazar → aynı sipariş için iki bildirim oluşur.</p>
+      </div>
+      <div class="vs-card good">
+        <h3>✓ ProcessedOrdersTable (bu proje)</h3>
+        <p>Her iki servis de gerçek işi yapmadan önce <code>orderId</code>'yi <code>attribute_not_exists</code> koşuluyla tek seferlik <b>claim</b> eder. Aynı mesaj ikinci kez gelirse koşullu yazma başarısız olur, mesaj sessizce atlanır.</p>
+      </div>
+    </div>
+    <p class="lead" style="margin:28px 0 14px;">Aynı <code>orderId</code> ile 2 kez sipariş gönderilerek <b>eu-north-1</b>'de doğrulandı:</p>
+    <div class="metrics">
+      <div class="metric"><span class="k">Gönderilen istek</span><span class="v">2 (aynı orderId)</span></div>
+      <div class="metric"><span class="k">Stok düşüşü</span><span class="v chg">97 → 94 (tek sefer, -3)</span></div>
+      <div class="metric"><span class="k">Bildirim kaydı</span><span class="v chg">1 (iki değil)</span></div>
+    </div>
   </div>
 </section>
 
@@ -489,6 +563,8 @@
       <span class="tech">🗄️ DynamoDB (on-demand)</span>
       <span class="tech">📈 CloudWatch Alarms</span>
       <span class="tech">💰 AWS Budgets</span>
+      <span class="tech">🔁 ProcessedOrdersTable (idempotency)</span>
+      <span class="tech">👁️ View Service (salt okunur GET)</span>
     </div>
   </div>
 </section>
