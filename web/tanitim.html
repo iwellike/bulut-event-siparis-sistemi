@@ -37,7 +37,7 @@
 
   /* ---------- HERO ---------- */
   header.hero{
-    padding:90px 0 70px;
+    padding:110px 0 80px;
     background:
       radial-gradient(900px 400px at 15% -10%, rgba(255,153,0,.18), transparent 60%),
       radial-gradient(700px 400px at 100% 0%, rgba(90,169,255,.14), transparent 60%);
@@ -55,17 +55,10 @@
     letter-spacing:-.02em;
   }
   .title .accent{color:var(--orange);}
-  .subtitle{
-    font-size:1.15rem; color:var(--muted); max-width:720px; margin:0 auto 32px;
+  .hero-rule{
+    width:64px; height:4px; margin:28px auto 0; border-radius:2px;
+    background:linear-gradient(90deg, var(--orange), var(--orange2));
   }
-  .badges{display:flex; flex-wrap:wrap; gap:10px; justify-content:center;}
-  .badge{
-    font-size:.82rem; padding:7px 14px; border-radius:999px;
-    border:1px solid var(--border); background:var(--card);
-    display:flex; align-items:center; gap:6px; color:var(--text);
-  }
-  .badge.ok{color:var(--green); border-color:rgba(62,207,126,.35);}
-  .dot{width:8px; height:8px; border-radius:50%; background:currentColor; display:inline-block;}
 
   /* ---------- SECTIONS ---------- */
   section{padding:64px 0; border-bottom:1px solid var(--border);}
@@ -259,18 +252,7 @@
   <div class="wrap">
     <div class="kicker">Bulut Bilişim — Proje 15</div>
     <h1 class="title">Olay Tabanlı <span class="accent">Sipariş Sistemi</span></h1>
-    <p class="subtitle">
-      Sipariş, stok ve bildirim servisleri birbirine doğrudan bağlı değil —
-      aralarındaki tüm haberleşme <b>SNS (fan-out) + SQS</b> üzerinden asenkron yürütülüyor.
-      Bir servis durduğunda mesajlar kaybolmuyor, kuyrukta bekliyor.
-    </p>
-    <div class="badges">
-      <span class="badge ok"><span class="dot"></span> Deploy edildi — eu-north-1</span>
-      <span class="badge">AWS SAM (IaC)</span>
-      <span class="badge">Lambda · SNS · SQS · DynamoDB</span>
-      <span class="badge ok"><span class="dot"></span> Mesaj kaybolmaz testi doğrulandı</span>
-      <span class="badge ok"><span class="dot"></span> DLQ + CloudWatch Alarm kurulu</span>
-    </div>
+    <div class="hero-rule"></div>
   </div>
 </header>
 
