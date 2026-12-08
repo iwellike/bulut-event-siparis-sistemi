@@ -538,7 +538,10 @@
       </div>
       <div class="lt-toolbar">
         <span id="ltStatus" class="lt-status">Yükleniyor…</span>
-        <button id="ltRefresh">⟳ Yenile</button>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <a id="ltConsoleLink" class="console-link" target="_blank" rel="noopener">AWS Console'da doğrula →</a>
+          <button id="ltRefresh">⟳ Yenile</button>
+        </div>
       </div>
       <div class="lt-body">
         <table>
@@ -607,6 +610,11 @@ const LT_COLUMNS = {
   stock: [['productId', 'Ürün'], ['quantity', 'Stok Adedi']],
   notifications: [['orderId', 'Order ID'], ['message', 'Mesaj'], ['sentAt', 'Gönderilme']],
 };
+const LT_CONSOLE_URLS = {
+  orders: "https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-OrdersTable-185DE9ZKVY5ET&tab=items",
+  stock: "https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-StockTable-1XLPRD6P0M6FQ&tab=items",
+  notifications: "https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-NotificationsTable-LXK7VIHIXIL9&tab=items",
+};
 let ltCurrent = 'orders';
 
 function ltApiBase() {
@@ -616,6 +624,7 @@ function ltApiBase() {
 async function loadTable(name) {
   ltCurrent = name;
   document.querySelectorAll('.lt-tab').forEach(b => b.classList.toggle('active', b.dataset.table === name));
+  document.getElementById('ltConsoleLink').href = LT_CONSOLE_URLS[name];
   const status = document.getElementById('ltStatus');
   const empty = document.getElementById('ltEmpty');
   const head = document.getElementById('ltHead');
