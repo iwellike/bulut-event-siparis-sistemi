@@ -235,6 +235,22 @@
     white-space:pre-wrap; word-break:break-all; margin:8px 0 0; font-family:var(--mono);
     font-size:.78rem; color:var(--muted);
   }
+
+  /* ---------- CONSOLE LINKS ---------- */
+  .console-card{
+    border:1px solid var(--border); border-radius:14px; padding:20px; background:var(--card);
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .console-card .icon{font-size:1.6rem;}
+  .console-card h4{margin:0; font-size:1rem;}
+  .console-card p{margin:0; color:var(--muted); font-size:.85rem; flex:1;}
+  .console-link{
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    padding:10px 14px; border-radius:9px; font-size:.88rem; font-weight:700;
+    text-decoration:none; border:1px solid var(--border); background:var(--card2);
+    color:var(--text); margin-top:4px;
+  }
+  .console-link:hover{border-color:var(--orange); color:var(--orange2);}
 </style>
 </head>
 <body>
@@ -488,6 +504,34 @@
       </div>
       <div class="test-log" id="log">
         <div class="empty">Henüz istek gönderilmedi. "Sipariş Gönder" butonuna bas, sonuç burada anlık görünecek.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Doğrulama</div>
+    <h2>Sonucu AWS Console'da gör</h2>
+    <p class="lead">Yukarıda gönderdiğin sipariş, tek istekle üç bağımsız tabloya işlendi. Her birini tek tıkla aç, en üstteki (en yeni) kaydı göster.</p>
+    <div class="grid3">
+      <div class="console-card">
+        <span class="icon">🧾</span>
+        <h4>Orders tablosu</h4>
+        <p>Siparişin <code>CREATED</code> durumuyla yazıldığı kayıt.</p>
+        <a class="console-link" href="https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-OrdersTable-185DE9ZKVY5ET&tab=items" target="_blank" rel="noopener">AWS Console'da Aç →</a>
+      </div>
+      <div class="console-card">
+        <span class="icon">📦</span>
+        <h4>Stock tablosu</h4>
+        <p>Sipariş edilen ürünün adedinin düştüğü kayıt.</p>
+        <a class="console-link" href="https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-StockTable-1XLPRD6P0M6FQ&tab=items" target="_blank" rel="noopener">AWS Console'da Aç →</a>
+      </div>
+      <div class="console-card">
+        <span class="icon">🔔</span>
+        <h4>Notifications tablosu</h4>
+        <p>Notification Service'in Stock'tan habersiz yazdığı bildirim kaydı.</p>
+        <a class="console-link" href="https://eu-north-1.console.aws.amazon.com/dynamodbv2/home?region=eu-north-1#table?name=bulut-event-siparis-sistemi-NotificationsTable-LXK7VIHIXIL9&tab=items" target="_blank" rel="noopener">AWS Console'da Aç →</a>
       </div>
     </div>
   </div>
