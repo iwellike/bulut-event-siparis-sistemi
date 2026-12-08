@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olay Tabanlı Sipariş Sistemi — Proje Tanıtımı</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg2:#10161d; --card:#141b23; --card2:#1a222c;
+    --border:#242e3a; --text:#e8edf2; --muted:#93a1b0;
+    --orange:#ff9900; --orange2:#ffb84d; --green:#3ecf7e; --red:#ff6b6b; --blue:#5aa9ff;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f6f7f9; --bg2:#ffffff; --card:#ffffff; --card2:#f1f3f6;
+      --border:#dfe3e8; --text:#161b22; --muted:#55606b;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0b0f14; --bg2:#10161d; --card:#141b23; --card2:#1a222c;
+    --border:#242e3a; --text:#e8edf2; --muted:#93a1b0;
+  }
+  :root[data-theme="light"]{
+    --bg:#f6f7f9; --bg2:#ffffff; --card:#ffffff; --card2:#f1f3f6;
+    --border:#dfe3e8; --text:#161b22; --muted:#55606b;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:var(--sans); background:var(--bg); color:var(--text);
+    line-height:1.55;
+  }
+  .wrap{max-width:1100px; margin:0 auto; padding:0 24px;}
+  a{color:var(--orange2);}
+
+  /* ---------- HERO ---------- */
+  header.hero{
+    padding:90px 0 70px;
+    background:
+      radial-gradient(900px 400px at 15% -10%, rgba(255,153,0,.18), transparent 60%),
+      radial-gradient(700px 400px at 100% 0%, rgba(90,169,255,.14), transparent 60%);
+    border-bottom:1px solid var(--border);
+    text-align:center;
+  }
+  .kicker{
+    display:inline-flex; gap:8px; align-items:center;
+    font-size:.8rem; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--orange2); font-weight:600; margin-bottom:18px;
+  }
+  .kicker::before, .kicker::after{content:"◆"; opacity:.5; font-size:.6rem;}
+  h1.title{
+    font-size:clamp(2rem, 5vw, 3.2rem); margin:0 0 16px; font-weight:800;
+    letter-spacing:-.02em;
+  }
+  .title .accent{color:var(--orange);}
+  .subtitle{
+    font-size:1.15rem; color:var(--muted); max-width:720px; margin:0 auto 32px;
+  }
+  .badges{display:flex; flex-wrap:wrap; gap:10px; justify-content:center;}
+  .badge{
+    font-size:.82rem; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--border); background:var(--card);
+    display:flex; align-items:center; gap:6px; color:var(--text);
+  }
+  .badge.ok{color:var(--green); border-color:rgba(62,207,126,.35);}
+  .dot{width:8px; height:8px; border-radius:50%; background:currentColor; display:inline-block;}
+
+  /* ---------- SECTIONS ---------- */
+  section{padding:64px 0; border-bottom:1px solid var(--border);}
+  section:last-of-type{border-bottom:none;}
+  .eyebrow{
+    font-size:.78rem; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--orange2); font-weight:700; margin-bottom:10px;
+  }
+  h2{font-size:clamp(1.5rem, 3vw, 2.1rem); margin:0 0 14px; letter-spacing:-.01em;}
+  .lead{color:var(--muted); font-size:1.05rem; max-width:760px; margin-bottom:36px;}
+
+  /* problem vs solution */
+  .vs{display:grid; grid-template-columns:1fr 1fr; gap:24px;}
+  @media (max-width:760px){ .vs{grid-template-columns:1fr;} }
+  .vs-card{
+    border:1px solid var(--border); border-radius:14px; padding:24px; background:var(--card);
+  }
+  .vs-card h3{margin:0 0 10px; font-size:1.05rem; display:flex; align-items:center; gap:8px;}
+  .vs-card.bad h3{color:var(--red);}
+  .vs-card.good h3{color:var(--green);}
+  .vs-card p{color:var(--muted); margin:0; font-size:.95rem;}
+
+  /* ---------- ARCHITECTURE DIAGRAM ---------- */
+  .diagram{
+    border:1px solid var(--border); border-radius:16px; padding:36px 28px;
+    background:var(--card); overflow-x:auto;
+  }
+  .flow-row{display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:nowrap; min-width:720px;}
+  .node{
+    border:1.5px solid var(--border); border-radius:12px; padding:14px 16px;
+    background:var(--card2); text-align:center; min-width:120px; flex-shrink:0;
+  }
+  .node .t{font-weight:700; font-size:.88rem;}
+  .node .s{font-size:.72rem; color:var(--muted); margin-top:2px;}
+  .node.svc{border-color:rgba(255,153,0,.5);}
+  .node.db{border-color:rgba(90,169,255,.5);}
+  .node.msg{border-color:rgba(62,207,126,.5);}
+  .arrow{color:var(--muted); font-size:1.3rem; flex-shrink:0;}
+  .fanout{display:flex; flex-direction:column; align-items:center; margin:28px 0; min-width:720px;}
+  .fanout-top, .fanout-bottom{display:flex; justify-content:center; gap:60px; width:100%;}
+  .bridge{position:relative; height:40px; width:100%; max-width:480px;}
+  .bridge svg{width:100%; height:100%;}
+  .branch{display:flex; flex-direction:column; align-items:center; gap:8px;}
+  .branch-arrow{font-size:1.1rem; color:var(--muted);}
+  .dlq-note{font-size:.72rem; color:var(--red); margin-top:4px;}
+
+  /* ---------- STEP LIST ---------- */
+  .steps{display:flex; flex-direction:column; gap:14px;}
+  .step{
+    display:flex; gap:16px; align-items:flex-start; border:1px solid var(--border);
+    border-radius:12px; padding:16px 18px; background:var(--card);
+  }
+  .step .num{
+    flex-shrink:0; width:30px; height:30px; border-radius:50%;
+    background:linear-gradient(135deg, var(--orange), var(--orange2));
+    color:#1a1200; font-weight:800; display:flex; align-items:center; justify-content:center;
+    font-size:.9rem;
+  }
+  .step p{margin:0; color:var(--text); font-size:.95rem;}
+  .step p b{color:var(--orange2);}
+
+  /* ---------- CARDS GRID ---------- */
+  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:18px;}
+  @media (max-width:800px){ .grid3{grid-template-columns:1fr;} }
+  .card{border:1px solid var(--border); border-radius:14px; padding:20px; background:var(--card);}
+  .card .icon{font-size:1.6rem; margin-bottom:10px; display:block;}
+  .card h4{margin:0 0 8px; font-size:1rem;}
+  .card p{margin:0; color:var(--muted); font-size:.88rem;}
+
+  /* ---------- TABLE ---------- */
+  .table-wrap{overflow-x:auto; border:1px solid var(--border); border-radius:14px;}
+  table{width:100%; border-collapse:collapse; font-size:.88rem; min-width:560px;}
+  th,td{padding:12px 16px; text-align:left; border-bottom:1px solid var(--border);}
+  th{background:var(--card2); color:var(--muted); font-weight:700; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em;}
+  tr:last-child td{border-bottom:none;}
+  td b.hi{color:var(--orange2);}
+  .pill{display:inline-block; padding:2px 10px; border-radius:999px; font-size:.78rem; font-weight:700;}
+  .pill.green{background:rgba(62,207,126,.15); color:var(--green);}
+  .pill.red{background:rgba(255,107,107,.15); color:var(--red);}
+
+  /* ---------- TEST TIMELINE ---------- */
+  .timeline{display:flex; flex-direction:column; gap:0;}
+  .tl-item{display:grid; grid-template-columns:28px 1fr; gap:16px;}
+  .tl-dot-col{display:flex; flex-direction:column; align-items:center;}
+  .tl-dot{width:14px; height:14px; border-radius:50%; background:var(--orange); margin-top:4px; flex-shrink:0;}
+  .tl-line{width:2px; flex:1; background:var(--border); margin:4px 0;}
+  .tl-item:last-child .tl-line{display:none;}
+  .tl-body{padding-bottom:28px;}
+  .tl-body h4{margin:0 0 6px; font-size:.95rem;}
+  .tl-body .metrics{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
+  .metric{
+    border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:.82rem;
+    background:var(--card2); display:flex; flex-direction:column; min-width:140px;
+  }
+  .metric .k{color:var(--muted); font-size:.72rem; text-transform:uppercase;}
+  .metric .v{font-weight:800; font-size:1.1rem; font-family:var(--mono);}
+  .metric .v.chg{color:var(--orange2);}
+
+  /* ---------- TECH STACK ---------- */
+  .stack-row{display:flex; flex-wrap:wrap; gap:10px;}
+  .tech{
+    border:1px solid var(--border); border-radius:10px; padding:8px 14px; background:var(--card);
+    font-size:.85rem; font-family:var(--mono); display:flex; align-items:center; gap:8px;
+  }
+
+  /* ---------- FOOTER ---------- */
+  footer{padding:50px 0; text-align:center; color:var(--muted); font-size:.88rem;}
+  footer .ghlink{
+    display:inline-flex; align-items:center; gap:8px; margin-top:16px;
+    border:1px solid var(--border); border-radius:10px; padding:10px 18px;
+    color:var(--text); text-decoration:none; background:var(--card);
+  }
+  footer .ghlink:hover{border-color:var(--orange);}
+
+  code{
+    font-family:var(--mono); background:var(--card2); padding:2px 6px; border-radius:5px; font-size:.85em;
+  }
+
+  /* ---------- LIVE TEST ---------- */
+  #test{
+    background:
+      radial-gradient(1000px 500px at 50% 0%, rgba(255,153,0,.1), transparent 65%);
+  }
+  .test-head{text-align:center; margin-bottom:40px;}
+  .test-big{
+    font-size:clamp(3.2rem, 11vw, 7rem); font-weight:900; letter-spacing:-.03em;
+    margin:0; line-height:1;
+    background:linear-gradient(135deg, var(--orange), var(--orange2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .test-head p{color:var(--muted); font-size:1.05rem; max-width:600px; margin:14px auto 0;}
+  .test-panel{
+    display:grid; grid-template-columns:320px 1fr; gap:0;
+    border:1px solid var(--border); border-radius:16px; overflow:hidden; background:var(--card);
+  }
+  @media (max-width:760px){ .test-panel{grid-template-columns:1fr;} }
+  .test-form{padding:28px; border-right:1px solid var(--border); display:flex; flex-direction:column;}
+  @media (max-width:760px){ .test-form{border-right:none; border-bottom:1px solid var(--border);} }
+  .test-form label{
+    display:block; font-size:.78rem; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--muted); margin-top:16px; margin-bottom:6px; font-weight:700;
+  }
+  .test-form label:first-child{margin-top:0;}
+  .test-form input{
+    width:100%; padding:10px 12px; font-size:.92rem; border-radius:9px;
+    border:1px solid var(--border); background:var(--card2); color:var(--text);
+    font-family:var(--mono);
+  }
+  .test-form input:focus{outline:2px solid var(--orange); outline-offset:1px;}
+  #sendBtn{
+    margin-top:22px; padding:14px 18px; font-size:1.05rem; font-weight:800;
+    border:none; border-radius:10px; cursor:pointer; letter-spacing:.01em;
+    background:linear-gradient(135deg, var(--orange), var(--orange2)); color:#1a1200;
+  }
+  #sendBtn:disabled{opacity:.5; cursor:not-allowed;}
+  #sendBtn:not(:disabled):hover{filter:brightness(1.07);}
+  .test-log{padding:28px; max-height:460px; overflow-y:auto;}
+  .test-log .empty{color:var(--muted); font-size:.9rem; text-align:center; padding:40px 0;}
+  .entry{
+    border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px;
+    background:var(--card2); font-size:.85rem;
+  }
+  .entry.ok{border-left:4px solid var(--green);}
+  .entry.err{border-left:4px solid var(--red);}
+  .entry .etitle{font-weight:800; display:flex; justify-content:space-between; gap:8px;}
+  .entry pre{
+    white-space:pre-wrap; word-break:break-all; margin:8px 0 0; font-family:var(--mono);
+    font-size:.78rem; color:var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">Bulut Bilişim — Proje 15</div>
+    <h1 class="title">Olay Tabanlı <span class="accent">Sipariş Sistemi</span></h1>
+    <p class="subtitle">
+      Sipariş, stok ve bildirim servisleri birbirine doğrudan bağlı değil —
+      aralarındaki tüm haberleşme <b>SNS (fan-out) + SQS</b> üzerinden asenkron yürütülüyor.
+      Bir servis durduğunda mesajlar kaybolmuyor, kuyrukta bekliyor.
+    </p>
+    <div class="badges">
+      <span class="badge ok"><span class="dot"></span> Deploy edildi — eu-north-1</span>
+      <span class="badge">AWS SAM (IaC)</span>
+      <span class="badge">Lambda · SNS · SQS · DynamoDB</span>
+      <span class="badge ok"><span class="dot"></span> Mesaj kaybolmaz testi doğrulandı</span>
+      <span class="badge ok"><span class="dot"></span> DLQ + CloudWatch Alarm kurulu</span>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Problem</div>
+    <h2>Neden asenkron mimari?</h2>
+    <p class="lead">Klasik bir sistemde servisler birbirini doğrudan (senkron HTTP) çağırır. Bu, zinciri kırılgan hale getirir.</p>
+    <div class="vs">
+      <div class="vs-card bad">
+        <h3>✕ Senkron bağımlılık</h3>
+        <p>Order servisi, Notification servisini HTTP ile doğrudan çağırırsa ve o servis o an ayakta değilse: istek ya tamamen başarısız olur ya da bildirim sessizce kaybolur. Her yeni servis, sistemi daha kırılgan yapar.</p>
+      </div>
+      <div class="vs-card good">
+        <h3>✓ Olay tabanlı (bu proje)</h3>
+        <p>Servisler birbirini çağırmaz, sadece olay üretir/tüketir. Biri geçici olarak dururken üretilen mesajlar kuyrukta kalıcı olarak bekler; servis geri geldiğinde kaybolmadan işlenir. Servisler birbirinden tamamen bağımsız ölçeklenir.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Mimari</div>
+    <h2>Uçtan uca akış</h2>
+    <p class="lead">Tek bir <code>POST /orders</code> isteği, SNS fan-out ile iki bağımsız servisi aynı anda tetikler.</p>
+
+    <div class="diagram">
+      <div class="flow-row">
+        <div class="node"><div class="t">🖥️ İstemci</div><div class="s">test scripti / web</div></div>
+        <div class="arrow">→</div>
+        <div class="node svc"><div class="t">API Gateway</div><div class="s">POST /orders</div></div>
+        <div class="arrow">→</div>
+        <div class="node svc"><div class="t">Order Service</div><div class="s">Lambda</div></div>
+        <div class="arrow">→</div>
+        <div class="node db"><div class="t">Orders</div><div class="s">DynamoDB</div></div>
+      </div>
+
+      <div class="fanout">
+        <div class="arrow" style="margin:10px 0;">↓ publish</div>
+        <div class="node msg" style="margin-bottom:10px;"><div class="t">🔀 OrderEvents</div><div class="s">SNS Topic (fan-out)</div></div>
+        <div class="bridge">
+          <svg viewBox="0 0 480 40" preserveAspectRatio="none">
+            <path d="M240,0 L240,15 L80,15 L80,40 M240,15 L400,15 L400,40" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/>
+          </svg>
+        </div>
+        <div class="fanout-top">
+          <div class="branch">
+            <div class="node msg"><div class="t">StockQueue</div><div class="s">SQS</div></div>
+            <div class="branch-arrow">↓</div>
+            <div class="node svc"><div class="t">Stock Service</div><div class="s">Lambda</div></div>
+            <div class="branch-arrow">↓</div>
+            <div class="node db"><div class="t">Stock</div><div class="s">DynamoDB</div></div>
+            <div class="dlq-note">3 başarısız deneme → StockDLQ</div>
+          </div>
+          <div class="branch">
+            <div class="node msg"><div class="t">NotificationQueue</div><div class="s">SQS</div></div>
+            <div class="branch-arrow">↓</div>
+            <div class="node svc"><div class="t">Notification Service</div><div class="s">Lambda</div></div>
+            <div class="branch-arrow">↓</div>
+            <div class="node db"><div class="t">Notifications</div><div class="s">DynamoDB</div></div>
+            <div class="dlq-note">3 başarısız deneme → NotificationDLQ</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-row" style="margin-top:26px;">
+        <div class="node" style="border-color:rgba(255,107,107,.5);"><div class="t">⚠️ DLQ'lar</div><div class="s">kalıcı hata</div></div>
+        <div class="arrow">+</div>
+        <div class="node" style="border-color:rgba(255,107,107,.5);"><div class="t">📊 Kuyruk derinliği</div><div class="s">≥5 msg / 3 dk</div></div>
+        <div class="arrow">→</div>
+        <div class="node msg"><div class="t">CloudWatch Alarmlar</div><div class="s">4 alarm</div></div>
+        <div class="arrow">→</div>
+        <div class="node svc"><div class="t">OpsAlerts</div><div class="s">SNS → e-posta</div></div>
+        <div class="arrow">→</div>
+        <div class="node"><div class="t">📧 Geliştirici</div><div class="s">anlık uyarı</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Akış</div>
+    <h2>Adım adım ne oluyor?</h2>
+    <div class="steps">
+      <div class="step"><div class="num">1</div><p>İstemci <b>POST /orders</b> ile <code>{productId, quantity, customer}</code> gönderir.</p></div>
+      <div class="step"><div class="num">2</div><p>Order Service, siparişi <b>Orders</b> tablosuna <code>CREATED</code> durumuyla yazar ve aynı nesneyi <b>OrderEvents</b> SNS topic'ine yayınlar. İstemciye <code>201 Created</code> döner — görevi burada biter.</p></div>
+      <div class="step"><div class="num">3</div><p>SNS, mesajı <b>eş zamanlı</b> olarak hem StockQueue hem NotificationQueue'ya birer kopya halinde iletir (fan-out).</p></div>
+      <div class="step"><div class="num">4</div><p>Stock Service kendi kuyruğundan okur, <b>atomik + koşullu</b> bir <code>UpdateExpression</code> ile stok adedini düşürür.</p></div>
+      <div class="step"><div class="num">5</div><p>Notification Service, Stock'tan tamamen <b>habersiz</b>, kendi kuyruğundan aynı mesajı okuyup bildirim kaydı oluşturur.</p></div>
+      <div class="step"><div class="num">6</div><p>Adım 4 ve 5 birbirini beklemez — biri yavaşlasa veya durdurulsa diğeri etkilenmez. Bu, bir sonraki bölümde canlı test edilen iddia.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Asıl Kanıt — Gerçek Deploy Üzerinde</div>
+    <h2>"Mesaj kaybolmaz" testi</h2>
+    <p class="lead">Notification servisinin SQS tetikleyicisi bilerek kapatıldı, servis "çökmüş" gibi davranırken sipariş gönderildi — <b>eu-north-1</b>'de gerçek deploy üzerinde çalıştırıldı.</p>
+
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-dot-col"><div class="tl-dot"></div><div class="tl-line"></div></div>
+        <div class="tl-body">
+          <h4>1️⃣ Notification servisi durduruldu (event source mapping disabled), poller'ın durması için 60 sn beklendi</h4>
+          <div class="metrics">
+            <div class="metric"><span class="k">NotificationQueue</span><span class="v">0</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">10</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">90</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot-col"><div class="tl-dot" style="background:var(--red);"></div><div class="tl-line"></div></div>
+        <div class="tl-body">
+          <h4>2️⃣ 5 yeni sipariş gönderildi (<code>send_orders.py</code>) — Notification servisi kapalıyken</h4>
+          <div class="metrics">
+            <div class="metric"><span class="k">NotificationQueue</span><span class="v chg">5 ⟵ birikti</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">10 (değişmedi)</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v chg">85 ⟵ bağımsız çalıştı</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot-col"><div class="tl-dot" style="background:var(--green);"></div></div>
+        <div class="tl-body">
+          <h4>3️⃣ Notification servisi yeniden açıldı, ~45 sn sonra</h4>
+          <div class="metrics">
+            <div class="metric"><span class="k">NotificationQueue</span><span class="v chg">0 ⟵ tamamen boşaldı</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v chg">15 ⟵ +5, hiçbiri kayıp değil</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">85</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:8px; margin-bottom:0;">
+      <span class="pill green">Sonuç</span>&nbsp; Mesajlar servis kapalıyken <b>silinmedi</b>, kuyrukta bekledi ve servis geri geldiğinde <b>tam ve kayıpsız</b> işlendi. Stock Service bu süreçte tamamen bağımsız çalışmaya devam etti.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Dayanıklılık & Güvenlik</div>
+    <h2>Kalıcı hatalar ve erişim kontrolü</h2>
+    <div class="grid3">
+      <div class="card">
+        <span class="icon">💀</span>
+        <h4>Dead Letter Queue</h4>
+        <p>Bir mesaj <b>3 kez</b> işlenemezse otomatik olarak DLQ'ya taşınır, 14 gün saklanır, sessizce kaybolmaz.</p>
+      </div>
+      <div class="card">
+        <span class="icon">🔔</span>
+        <h4>CloudWatch Alarmları</h4>
+        <p>4 alarm: 2x DLQ (≥1 msg), 2x kuyruk birikimi (≥5 msg / 3 dk). Hepsi <b>OpsAlerts</b> üzerinden e-postayla bildirilir.</p>
+      </div>
+      <div class="card">
+        <span class="icon">🔐</span>
+        <h4>Least Privilege IAM</h4>
+        <p>Her Lambda sadece kendi tablosuna/topic'ine erişir. Stock ve Notification servisleri SNS'i veya birbirinin tablosunu göremez.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Maliyet</div>
+    <h2>Tamamen pay-per-request</h2>
+    <p class="lead">Sabit ücretli hiçbir kaynak yok (RDS, her zaman açık EC2, provisioned DynamoDB). Beklenen maliyet: <b style="color:var(--green)">$0</b> — Free Tier içinde.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Servis</th><th>Fiyatlandırma</th><th>Free Tier (aylık)</th></tr></thead>
+        <tbody>
+          <tr><td>Lambda</td><td>çağrı + süre başına</td><td>1M çağrı + 400.000 GB-sn</td></tr>
+          <tr><td>API Gateway</td><td>istek başına</td><td>1M istek (ilk 12 ay)</td></tr>
+          <tr><td>SNS</td><td>yayın başına</td><td>1M yayın</td></tr>
+          <tr><td>SQS</td><td>istek başına</td><td>1M istek</td></tr>
+          <tr><td>DynamoDB (on-demand)</td><td>okuma/yazma birimi başına</td><td>25 GB + sınırlı R/W (her zaman ücretsiz)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lead" style="margin-top:20px; margin-bottom:0;">
+      İnsan hatasına karşı tedbir: <span class="pill green">Budget alert kurulu</span> — eşik üzeri anlık e-posta uyarısı.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="eyebrow">Teknoloji</div>
+    <h2>Kullanılan AWS bileşenleri</h2>
+    <div class="stack-row">
+      <span class="tech">🧩 AWS SAM (IaC)</span>
+      <span class="tech">🌐 API Gateway</span>
+      <span class="tech">λ Lambda (Python 3.12)</span>
+      <span class="tech">🔀 SNS (fan-out)</span>
+      <span class="tech">📬 SQS + DLQ</span>
+      <span class="tech">🗄️ DynamoDB (on-demand)</span>
+      <span class="tech">📈 CloudWatch Alarms</span>
+      <span class="tech">💰 AWS Budgets</span>
+    </div>
+  </div>
+</section>
+
+<section id="test">
+  <div class="wrap">
+    <div class="test-head">
+      <p class="eyebrow" style="text-align:center;">Canlı Deploy — eu-north-1</p>
+      <h2 class="test-big">TEST</h2>
+      <p>Buraya kadar anlatılanlar teoride kalmıyor. Aşağıdaki form, deploy edilmiş <code>/orders</code> uç noktasına gerçek bir istek gönderir — sipariş anında <b>Orders</b>, <b>Stock</b> ve <b>Notifications</b> tablolarına işlenir.</p>
+    </div>
+
+    <div class="test-panel">
+      <div class="test-form">
+        <label>API URL
+          <input id="apiUrl" value="https://3yz0k0o0da.execute-api.eu-north-1.amazonaws.com/Prod/orders">
+        </label>
+        <label>Ürün ID
+          <input id="productId" value="P1">
+        </label>
+        <label>Adet
+          <input id="quantity" type="number" value="1" min="1">
+        </label>
+        <label>Müşteri adı
+          <input id="customer" value="hoca-demo">
+        </label>
+        <button id="sendBtn" onclick="sendOrder()">Sipariş Gönder →</button>
+      </div>
+      <div class="test-log" id="log">
+        <div class="empty">Henüz istek gönderilmedi. "Sipariş Gönder" butonuna bas, sonuç burada anlık görünecek.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>Ders: <b>Bulut Bilişim</b> — Proje 15: Olay Tabanlı Sipariş Sistemi · Deploy: <code>eu-north-1</code></div>
+    <a class="ghlink" href="https://github.com/iwellike/bulut-event-siparis-sistemi" target="_blank" rel="noopener">
+      ⭐ GitHub — iwellike/bulut-event-siparis-sistemi
+    </a>
+  </div>
+</footer>
+
+<script>
+async function sendOrder() {
+  const btn = document.getElementById('sendBtn');
+  const log = document.getElementById('log');
+  const empty = log.querySelector('.empty');
+  if (empty) empty.remove();
+
+  const apiUrl = document.getElementById('apiUrl').value.trim();
+  const payload = {
+    productId: document.getElementById('productId').value.trim(),
+    quantity: Number(document.getElementById('quantity').value),
+    customer: document.getElementById('customer').value.trim(),
+  };
+
+  btn.disabled = true;
+  const entry = document.createElement('div');
+  entry.className = 'entry';
+  entry.innerHTML = `<div class="etitle">Gönderiliyor…</div><pre>${JSON.stringify(payload)}</pre>`;
+  log.prepend(entry);
+
+  try {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    entry.className = 'entry ' + (res.ok ? 'ok' : 'err');
+    entry.innerHTML = `<div class="etitle"><span>${res.ok ? '✓ Başarılı' : '✕ Hata'} — ${res.status}</span><span>${new Date().toLocaleTimeString()}</span></div><pre>${JSON.stringify(data, null, 2)}</pre>`;
+  } catch (e) {
+    entry.className = 'entry err';
+    entry.innerHTML = `<div class="etitle">✕ İstek başarısız</div><pre>${e.message}</pre>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+
+</body>
+</html>
