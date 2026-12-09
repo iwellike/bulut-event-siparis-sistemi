@@ -14,6 +14,10 @@ os.environ["STOCK_TABLE"] = "fake-stock"
 os.environ["NOTIFICATIONS_TABLE"] = "fake-notifications"
 os.environ["STOCK_QUEUE_URL"] = "https://sqs.fake/stock-queue"
 os.environ["NOTIFICATION_QUEUE_URL"] = "https://sqs.fake/notification-queue"
+os.environ["STOCK_DLQ_ALARM"] = "fake-StockDLQAlarm"
+os.environ["NOTIFICATION_DLQ_ALARM"] = "fake-NotificationDLQAlarm"
+os.environ["STOCK_BACKLOG_ALARM"] = "fake-StockQueueBacklogAlarm"
+os.environ["NOTIFICATION_BACKLOG_ALARM"] = "fake-NotificationQueueBacklogAlarm"
 
 
 class ViewServiceTest(unittest.TestCase):
@@ -68,6 +72,20 @@ class ViewServiceTest(unittest.TestCase):
         body = json.loads(resp["body"])
         self.assertEqual(body["stock"], 3)
         self.assertEqual(body["notifications"], 3)
+
+    def test_alarms_isimden_anahtara_dogru_eslenir(self):
+        self.sqs.describe_alarms.return_value = {"MetricAlarms": [
+            {"AlarmName": "fake-StockDLQAlarm", "StateValue": "OK"},
+            {"AlarmName": "fake-NotificationDLQAlarm", "StateValue": "ALARM"},
+            {"AlarmName": "fake-StockQueueBacklogAlarm", "StateValue": "OK"},
+            {"AlarmName": "fake-NotificationQueueBacklogAlarm", "StateValue": "INSUFFICIENT_DATA"},
+        ]}
+        resp = self.app.handler({"path": "/alarms"}, None)
+        body = json.loads(resp["body"])
+        self.assertEqual(body["stockDlq"], "OK")
+        self.assertEqual(body["notificationDlq"], "ALARM")
+        self.assertEqual(body["stockBacklog"], "OK")
+        self.assertEqual(body["notificationBacklog"], "INSUFFICIENT_DATA")
 
 
 if __name__ == "__main__":

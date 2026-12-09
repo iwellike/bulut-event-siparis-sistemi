@@ -153,6 +153,19 @@
   .pill.green{background:rgba(62,207,126,.15); color:var(--green);}
   .pill.red{background:rgba(255,107,107,.15); color:var(--red);}
 
+  /* ---------- LIVE ALARMS ---------- */
+  .alarm-panel{border:1px solid var(--border); border-radius:14px; padding:20px; background:var(--card); margin-top:20px;}
+  .alarm-row{display:flex; flex-wrap:wrap; gap:10px;}
+  .alarm-item{
+    display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:10px;
+    padding:8px 14px; background:var(--card2); font-size:.85rem; font-family:var(--mono);
+  }
+  .alarm-item .dot{width:9px; height:9px; border-radius:50%; background:var(--muted); flex-shrink:0;}
+  .alarm-item.ok .dot{background:var(--green);}
+  .alarm-item.alarm{border-color:rgba(255,107,107,.5);}
+  .alarm-item.alarm .dot{background:var(--red);}
+  .alarm-foot{display:flex; justify-content:space-between; align-items:center; margin-top:14px; flex-wrap:wrap; gap:10px;}
+
   /* ---------- TEST TIMELINE ---------- */
   .timeline{display:flex; flex-direction:column; gap:0;}
   .tl-item{display:grid; grid-template-columns:28px 1fr; gap:16px;}
@@ -539,6 +552,16 @@
         <p>Her Lambda sadece kendi tablosuna/topic'ine erişir. Stock ve Notification servisleri SNS'i veya birbirinin tablosunu göremez.</p>
       </div>
     </div>
+
+    <div class="alarm-panel">
+      <div class="alarm-row" id="alarmRow">
+        <div class="alarm-item"><span class="dot"></span>Yükleniyor…</div>
+      </div>
+      <div class="alarm-foot">
+        <span id="alarmStatus" class="lt-status">—</span>
+        <a class="console-link" href="https://eu-north-1.console.aws.amazon.com/cloudwatch/home?region=eu-north-1#alarmsV2:" target="_blank" rel="noopener">AWS Console'da doğrula →</a>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -797,6 +820,35 @@ async function refreshQueueBadges() {
 
 refreshQueueBadges();
 setInterval(refreshQueueBadges, 8000);
+
+const ALARM_LABELS = {
+  stockDlq: 'StockDLQAlarm',
+  notificationDlq: 'NotificationDLQAlarm',
+  stockBacklog: 'StockQueueBacklogAlarm',
+  notificationBacklog: 'NotificationQueueBacklogAlarm',
+};
+
+async function refreshAlarms() {
+  const row = document.getElementById('alarmRow');
+  const status = document.getElementById('alarmStatus');
+  try {
+    const res = await fetch(`${ltApiBase()}/alarms`);
+    const data = await res.json();
+    row.innerHTML = Object.entries(ALARM_LABELS).map(([key, label]) => {
+      const state = data[key] || 'INSUFFICIENT_DATA';
+      const cls = state === 'OK' ? 'ok' : (state === 'ALARM' ? 'alarm' : '');
+      return `<div class="alarm-item ${cls}"><span class="dot"></span>${escapeHtml(label)} — ${escapeHtml(state)}</div>`;
+    }).join('');
+    status.textContent = `Son güncelleme: ${new Date().toLocaleTimeString('tr-TR')}`;
+    status.className = 'lt-status live';
+  } catch (e) {
+    status.textContent = 'Yüklenemedi: ' + e.message;
+    status.className = 'lt-status bad';
+  }
+}
+
+refreshAlarms();
+setInterval(refreshAlarms, 8000);
 </script>
 
 </body>

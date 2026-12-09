@@ -17,6 +17,10 @@ Globals:
         PROCESSED_TABLE: !Ref ProcessedOrdersTable
         STOCK_QUEUE_URL: !Ref StockQueue
         NOTIFICATION_QUEUE_URL: !Ref NotificationQueue
+        STOCK_DLQ_ALARM: !Ref StockDLQAlarm
+        NOTIFICATION_DLQ_ALARM: !Ref NotificationDLQAlarm
+        STOCK_BACKLOG_ALARM: !Ref StockQueueBacklogAlarm
+        NOTIFICATION_BACKLOG_ALARM: !Ref NotificationQueueBacklogAlarm
   Api:
     # Tarayıcıdan (web/test-arayuzu.html, web/tanitim.html) doğrudan istek atılabilsin diye.
     Cors:
@@ -212,6 +216,13 @@ Resources:
               Resource:
                 - !GetAtt StockQueue.Arn
                 - !GetAtt NotificationQueue.Arn
+            - Effect: Allow
+              Action: cloudwatch:DescribeAlarms
+              Resource:
+                - !GetAtt StockDLQAlarm.Arn
+                - !GetAtt NotificationDLQAlarm.Arn
+                - !GetAtt StockQueueBacklogAlarm.Arn
+                - !GetAtt NotificationQueueBacklogAlarm.Arn
       Events:
         ViewOrders:
           Type: Api
@@ -225,6 +236,9 @@ Resources:
         ViewQueues:
           Type: Api
           Properties: {Path: /queues, Method: get}
+        ViewAlarms:
+          Type: Api
+          Properties: {Path: /alarms, Method: get}
 
   # ---------- Gözlemlenebilirlik: kuyruk sağlığı için e-posta uyarıları ----------
   OpsAlertsTopic:
