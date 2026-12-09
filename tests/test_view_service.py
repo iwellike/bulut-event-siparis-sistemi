@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "view_se
 os.environ["ORDERS_TABLE"] = "fake-orders"
 os.environ["STOCK_TABLE"] = "fake-stock"
 os.environ["NOTIFICATIONS_TABLE"] = "fake-notifications"
+os.environ["STOCK_QUEUE_URL"] = "https://sqs.fake/stock-queue"
+os.environ["NOTIFICATION_QUEUE_URL"] = "https://sqs.fake/notification-queue"
 
 
 class ViewServiceTest(unittest.TestCase):
@@ -25,6 +27,12 @@ class ViewServiceTest(unittest.TestCase):
         mock_resource.return_value.Table.side_effect = [
             self.orders_table, self.stock_table, self.notifications_table,
         ]
+
+        self.sqs = MagicMock()
+        patcher_sqs = patch("boto3.client")
+        self.addCleanup(patcher_sqs.stop)
+        mock_client = patcher_sqs.start()
+        mock_client.return_value = self.sqs
 
         sys.modules.pop("app", None)
         import app  # noqa: E402
@@ -51,6 +59,15 @@ class ViewServiceTest(unittest.TestCase):
     def test_bilinmeyen_yol_404_doner(self):
         resp = self.app.handler({"path": "/nope"}, None)
         self.assertEqual(resp["statusCode"], 404)
+
+    def test_queues_her_kuyruk_icin_mesaj_sayisini_doner(self):
+        self.sqs.get_queue_attributes.return_value = {
+            "Attributes": {"ApproximateNumberOfMessages": "3"}
+        }
+        resp = self.app.handler({"path": "/queues"}, None)
+        body = json.loads(resp["body"])
+        self.assertEqual(body["stock"], 3)
+        self.assertEqual(body["notifications"], 3)
 
 
 if __name__ == "__main__":

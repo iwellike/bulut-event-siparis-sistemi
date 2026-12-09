@@ -8,16 +8,30 @@ dynamodb = boto3.resource("dynamodb")
 orders_table = dynamodb.Table(os.environ["ORDERS_TABLE"])
 stock_table = dynamodb.Table(os.environ["STOCK_TABLE"])
 notifications_table = dynamodb.Table(os.environ["NOTIFICATIONS_TABLE"])
+sqs = boto3.client("sqs")
 
 TABLES = {
     "/orders": (orders_table, "createdAt"),
     "/stock": (stock_table, None),
     "/notifications": (notifications_table, "sentAt"),
 }
+QUEUE_URLS = {
+    "stock": os.environ["STOCK_QUEUE_URL"],
+    "notifications": os.environ["NOTIFICATION_QUEUE_URL"],
+}
 
 
 def handler(event, context):
     path = event.get("path", "")
+
+    if path == "/queues":
+        return _response(200, {
+            name: int(sqs.get_queue_attributes(
+                QueueUrl=url, AttributeNames=["ApproximateNumberOfMessages"],
+            )["Attributes"]["ApproximateNumberOfMessages"])
+            for name, url in QUEUE_URLS.items()
+        })
+
     table, sort_key = TABLES.get(path, (None, None))
     if table is None:
         return _response(404, {"error": "bilinmeyen yol"})

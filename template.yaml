@@ -15,6 +15,8 @@ Globals:
         STOCK_TABLE: !Ref StockTable
         NOTIFICATIONS_TABLE: !Ref NotificationsTable
         PROCESSED_TABLE: !Ref ProcessedOrdersTable
+        STOCK_QUEUE_URL: !Ref StockQueue
+        NOTIFICATION_QUEUE_URL: !Ref NotificationQueue
   Api:
     # Tarayıcıdan (web/test-arayuzu.html, web/tanitim.html) doğrudan istek atılabilsin diye.
     Cors:
@@ -204,6 +206,12 @@ Resources:
         - DynamoDBReadPolicy: {TableName: !Ref OrdersTable}
         - DynamoDBReadPolicy: {TableName: !Ref StockTable}
         - DynamoDBReadPolicy: {TableName: !Ref NotificationsTable}
+        - Statement:
+            - Effect: Allow
+              Action: sqs:GetQueueAttributes
+              Resource:
+                - !GetAtt StockQueue.Arn
+                - !GetAtt NotificationQueue.Arn
       Events:
         ViewOrders:
           Type: Api
@@ -214,6 +222,9 @@ Resources:
         ViewNotifications:
           Type: Api
           Properties: {Path: /notifications, Method: get}
+        ViewQueues:
+          Type: Api
+          Properties: {Path: /queues, Method: get}
 
   # ---------- Gözlemlenebilirlik: kuyruk sağlığı için e-posta uyarıları ----------
   OpsAlertsTopic:
