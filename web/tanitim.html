@@ -88,10 +88,23 @@
   }
   .flow-row{display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:nowrap; min-width:720px;}
   .node{
-    border:1.5px solid var(--border); border-radius:12px; padding:14px 16px;
+    position:relative; border:1.5px solid var(--border); border-radius:12px; padding:14px 16px;
     background:var(--card2); text-align:center; min-width:120px; flex-shrink:0;
+    transition:border-color .25s, box-shadow .25s, transform .25s;
   }
   .node .t{font-weight:700; font-size:.88rem;}
+  .node.active{
+    border-color:var(--orange); transform:scale(1.06);
+    box-shadow:0 0 0 4px rgba(255,153,0,.18), 0 0 18px rgba(255,153,0,.35);
+  }
+  .queue-badge{
+    position:absolute; top:-9px; right:-9px; min-width:20px; height:20px; padding:0 5px;
+    border-radius:999px; background:var(--card); border:1.5px solid var(--border);
+    font-size:.68rem; font-weight:800; font-family:var(--mono); color:var(--muted);
+    display:flex; align-items:center; justify-content:center; line-height:1;
+    transition:color .2s, border-color .2s;
+  }
+  .queue-badge.has-msgs{color:var(--orange2); border-color:var(--orange);}
   .node .s{font-size:.72rem; color:var(--muted); margin-top:2px;}
   .node.svc{border-color:rgba(255,153,0,.5);}
   .node.db{border-color:rgba(90,169,255,.5);}
@@ -314,20 +327,22 @@
     <h2>Uçtan uca akış</h2>
     <p class="lead">Tek bir <code>POST /orders</code> isteği, SNS fan-out ile iki bağımsız servisi aynı anda tetikler.</p>
 
+    <p class="lead" id="diagramHint" style="margin-top:-18px; margin-bottom:22px; font-size:.85rem;">↳ Yukarıdaki <b>TEST</b> bölümünden sipariş gönderince istek bu diyagramda canlı olarak izlenir.</p>
+
     <div class="diagram">
       <div class="flow-row">
-        <div class="node"><div class="t">🖥️ İstemci</div><div class="s">test scripti / web</div></div>
+        <div class="node" id="n-client"><div class="t">🖥️ İstemci</div><div class="s">test scripti / web</div></div>
         <div class="arrow">→</div>
-        <div class="node svc"><div class="t">API Gateway</div><div class="s">POST /orders</div></div>
+        <div class="node svc" id="n-apigw"><div class="t">API Gateway</div><div class="s">POST /orders</div></div>
         <div class="arrow">→</div>
-        <div class="node svc"><div class="t">Order Service</div><div class="s">Lambda</div></div>
+        <div class="node svc" id="n-orderfn"><div class="t">Order Service</div><div class="s">Lambda</div></div>
         <div class="arrow">→</div>
-        <div class="node db"><div class="t">Orders</div><div class="s">DynamoDB</div></div>
+        <div class="node db" id="n-ordersdb"><div class="t">Orders</div><div class="s">DynamoDB</div></div>
       </div>
 
       <div class="fanout">
         <div class="arrow" style="margin:10px 0;">↓ publish</div>
-        <div class="node msg" style="margin-bottom:10px;"><div class="t">🔀 OrderEvents</div><div class="s">SNS Topic (fan-out)</div></div>
+        <div class="node msg" id="n-sns" style="margin-bottom:10px;"><div class="t">🔀 OrderEvents</div><div class="s">SNS Topic (fan-out)</div></div>
         <div class="bridge">
           <svg viewBox="0 0 480 40" preserveAspectRatio="none">
             <path d="M240,0 L240,15 L80,15 L80,40 M240,15 L400,15 L400,40" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/>
@@ -335,21 +350,21 @@
         </div>
         <div class="fanout-top">
           <div class="branch">
-            <div class="node msg"><div class="t">StockQueue</div><div class="s">SQS</div></div>
+            <div class="node msg" id="n-stockq"><div class="t">StockQueue</div><div class="s">SQS</div><span class="queue-badge" id="stockQueueBadge">—</span></div>
             <div class="branch-arrow">↓</div>
-            <div class="node svc"><div class="t">Stock Service</div><div class="s">Lambda</div></div>
+            <div class="node svc" id="n-stockfn"><div class="t">Stock Service</div><div class="s">Lambda</div></div>
             <div class="idem-note">✓ orderId claim → ProcessedOrders</div>
             <div class="branch-arrow">↓</div>
-            <div class="node db"><div class="t">Stock</div><div class="s">DynamoDB</div></div>
+            <div class="node db" id="n-stockdb"><div class="t">Stock</div><div class="s">DynamoDB</div></div>
             <div class="dlq-note">3 başarısız deneme → StockDLQ</div>
           </div>
           <div class="branch">
-            <div class="node msg"><div class="t">NotificationQueue</div><div class="s">SQS</div></div>
+            <div class="node msg" id="n-notifq"><div class="t">NotificationQueue</div><div class="s">SQS</div><span class="queue-badge" id="notifQueueBadge">—</span></div>
             <div class="branch-arrow">↓</div>
-            <div class="node svc"><div class="t">Notification Service</div><div class="s">Lambda</div></div>
+            <div class="node svc" id="n-notiffn"><div class="t">Notification Service</div><div class="s">Lambda</div></div>
             <div class="idem-note">✓ orderId claim → ProcessedOrders</div>
             <div class="branch-arrow">↓</div>
-            <div class="node db"><div class="t">Notifications</div><div class="s">DynamoDB</div></div>
+            <div class="node db" id="n-notifdb"><div class="t">Notifications</div><div class="s">DynamoDB</div></div>
             <div class="dlq-note">3 başarısız deneme → NotificationDLQ</div>
           </div>
         </div>
@@ -672,7 +687,10 @@ async function sendOrder() {
     const data = await res.json();
     entry.className = 'entry ' + (res.ok ? 'ok' : 'err');
     entry.innerHTML = `<div class="etitle"><span>${res.ok ? '✓ Başarılı' : '✕ Hata'} — ${res.status}</span><span>${new Date().toLocaleTimeString()}</span></div><pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
-    if (res.ok) loadTable(ltCurrent);
+    if (res.ok) {
+      animateFlow();
+      setTimeout(() => { loadTable(ltCurrent); refreshQueueBadges(); }, 1800);
+    }
   } catch (e) {
     entry.className = 'entry err';
     entry.innerHTML = `<div class="etitle">✕ İstek başarısız</div><pre>${escapeHtml(e.message)}</pre>`;
@@ -734,6 +752,51 @@ async function loadTable(name) {
 document.querySelectorAll('.lt-tab').forEach(btn => btn.addEventListener('click', () => loadTable(btn.dataset.table)));
 document.getElementById('ltRefresh').addEventListener('click', () => loadTable(ltCurrent));
 loadTable('orders');
+
+function pulse(id, duration = 550) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('active');
+  setTimeout(() => el.classList.remove('active'), duration);
+}
+
+function animateFlow() {
+  const STEP = 420;
+  const trunk = ['n-client', 'n-apigw', 'n-orderfn', 'n-ordersdb', 'n-sns'];
+  trunk.forEach((id, i) => setTimeout(() => pulse(id), i * STEP));
+
+  const branchStart = trunk.length * STEP;
+  const branches = [
+    ['n-stockq', 'n-stockfn', 'n-stockdb'],
+    ['n-notifq', 'n-notiffn', 'n-notifdb'],
+  ];
+  branches.forEach(branch => {
+    branch.forEach((id, i) => setTimeout(() => pulse(id), branchStart + i * STEP));
+  });
+
+  const diagramHint = document.getElementById('diagramHint');
+  if (diagramHint) {
+    diagramHint.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+async function refreshQueueBadges() {
+  try {
+    const res = await fetch(`${ltApiBase()}/queues`);
+    const data = await res.json();
+    for (const [key, badgeId] of [['stock', 'stockQueueBadge'], ['notifications', 'notifQueueBadge']]) {
+      const badge = document.getElementById(badgeId);
+      if (!badge) continue;
+      badge.textContent = data[key];
+      badge.classList.toggle('has-msgs', data[key] > 0);
+    }
+  } catch (e) {
+    // sessizce atla, rozetler eski değerinde kalır
+  }
+}
+
+refreshQueueBadges();
+setInterval(refreshQueueBadges, 8000);
 </script>
 
 </body>
