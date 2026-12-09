@@ -13,25 +13,41 @@ TOPIC_ARN = os.environ["TOPIC_ARN"]
 
 
 def handler(event, context):
-    body = json.loads(event.get("body") or "{}")
+    try:
+        body = json.loads(event.get("body") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        return _response(400, {"error": "Geçersiz JSON gövdesi"})
+    if not isinstance(body, dict):
+        return _response(400, {"error": "JSON gövdesi nesne olmalı"})
 
     product_id = body.get("productId")
     quantity = body.get("quantity")
-    if not product_id or not isinstance(quantity, (int, float)) or quantity <= 0:
-        return _response(400, {"error": "productId ve pozitif quantity gerekli"})
+    if (
+        not isinstance(product_id, str)
+        or not product_id.strip()
+        or isinstance(quantity, bool)
+        or not isinstance(quantity, int)
+        or quantity <= 0
+    ):
+        return _response(400, {"error": "productId ve pozitif tam sayı quantity gerekli"})
 
     order_id = body.get("orderId") or str(uuid.uuid4())
     order = {
         "orderId": order_id,
         "productId": product_id,
-        "quantity": int(quantity),
+        "quantity": quantity,
         "customer": body.get("customer", "anonim"),
         "status": "CREATED",
         "createdAt": datetime.now(timezone.utc).isoformat(),
     }
 
-    orders_table.put_item(Item=order)
-    sns.publish(TopicArn=TOPIC_ARN, Message=json.dumps(order))
+    try:
+        orders_table.put_item(Item=order)
+        sns.publish(TopicArn=TOPIC_ARN, Message=json.dumps(order))
+    except Exception as e:
+        error_type = type(e).__name__
+        print(f"Sipariş kaydı/yayını başarısız: {error_type}")
+        return _response(500, {"error": "Sipariş kaydı veya olay yayını başarısız", "type": error_type})
 
     return _response(201, order)
 

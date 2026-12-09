@@ -64,14 +64,14 @@ Proje, dersin 15. konusunda tanımlanan gereksinimleri karşılar:
 |---|---|
 | Sipariş, stok, bildirim servisleri mesaj kuyruğu üzerinden haberleşir | ✅ SNS fan-out + 2x SQS |
 | AWS SQS/SNS veya Google Pub/Sub kullanımı | ✅ AWS SNS + SQS |
-| Bulut fonksiyonları | ✅ AWS Lambda (3 fonksiyon) |
-| Bir servis kapalıyken mesajların kaybolmadığını gösteren test | ✅ Bölüm 6 — gerçek deploy üzerinde çalıştırıldı |
+| Bulut fonksiyonları | ✅ AWS Lambda (3 iş servisi + salt okunur View Service) |
+| Bir servis kapalıyken mesajların kaybolmadığını gösteren test | ✅ Önceki deploy'da denendi; güncel transaction sürümü için tekrar çalıştırılmalı |
 | GitHub deposu + README | ✅ bu depo |
 | Mimari diyagramı | ✅ Bölüm 2 (mermaid) |
 | 5-10 sayfalık proje raporu (README'ye gömülü) | ✅ bu dosyanın tamamı |
 | 8-10 dk sesli demo videosu | ⏳ [docs/demo_video_script.md](docs/demo_video_script.md) hazır, kayıt bekliyor |
-| Bütçe uyarısı | ✅ Bölüm 4 + 5 (1$ limit, 0.01$ üzeri anlık e-posta) |
-| Proje bitince kaynakların silinmesi | ✅ Bölüm 5 — `sam delete` |
+| Bütçe uyarısı | ✅ `template-budget.yaml` ile ayrı `us-east-1` yığınında aylık 5 USD bütçe; %80 gerçek / %100 tahmini maliyette e-posta |
+| Proje bitince kaynakların silinmesi | ✅ Bölüm 5 — uygulama için `sam delete`, bütçe için ayrı CloudFormation yığınını silme |
 
 ## 2. Mimari
 
@@ -86,13 +86,13 @@ flowchart LR
     Topic --> NotifQ[(SQS\nNotificationQueue)]
 
     StockQ --> StockFn[Stock Service\nLambda]
-    StockFn -.orderId claim.-> ProcessedDB[(ProcessedOrders\nDynamoDB)]
-    StockFn -->|update_item| StockDB[(Stock\nDynamoDB)]
+    StockFn -->|transaction: stok + idempotency| StockDB[(Stock\nDynamoDB)]
+    StockFn -->|aynı transaction| ProcessedDB[(ProcessedOrders\nDynamoDB)]
     StockQ -.3 başarısız deneme.-> StockDLQ[(SQS\nStockDLQ)]
 
     NotifQ --> NotifFn[Notification Service\nLambda]
-    NotifFn -.orderId claim.-> ProcessedDB
-    NotifFn -->|put_item| NotifDB[(Notifications\nDynamoDB)]
+    NotifFn -->|transaction: bildirim + idempotency| NotifDB[(Notifications\nDynamoDB)]
+    NotifFn -->|aynı transaction| ProcessedDB
     NotifQ -.3 başarısız deneme.-> NotifDLQ[(SQS\nNotificationDLQ)]
 
     StockQ -.kuyruk derinliği.-> Alarms{{CloudWatch\nAlarmlar}}
@@ -109,9 +109,9 @@ flowchart LR
 |---|---|---|
 | Order Service | API Gateway + Lambda (Python) | Siparişi alır, `Orders` tablosuna yazar, `OrderEvents` SNS topic'ine yayınlar |
 | Mesajlaşma | SNS (fan-out) + 2x SQS | Tek bir olayı Stock ve Notification servislerine **aynı anda, bağımsız** kopyalar olarak dağıtır |
-| Stock Service | SQS trigger + Lambda | Kuyruktan siparişi okur, `orderId` ile idempotency kontrolü yapar, `Stock` tablosunda ilgili ürünün adedini düşürür |
-| Notification Service | SQS trigger + Lambda | Kuyruktan siparişi okur, `orderId` ile idempotency kontrolü yapar, `Notifications` tablosuna bildirim kaydı yazar (gerçek sistemde SES/SMS olurdu) |
-| View Service | API Gateway (GET) + Lambda | `Orders`/`Stock`/`Notifications` tablolarını salt okunur tarar, sunum sayfasının canlı tablo panelini besler |
+| Stock Service | SQS trigger + Lambda | Kuyruktan siparişi okur, `Stock` tablosundaki stok düşümünü ve `orderId` kaydını tek DynamoDB transaction'ında yazar |
+| Notification Service | SQS trigger + Lambda | Bildirim kaydı ile `orderId` idempotency kaydını tek DynamoDB transaction'ında yazar (gerçek sistemde SES/SMS olurdu) |
+| View Service | API Gateway (GET) + Lambda | Tabloları salt okunur sunar ve `/order-status` ile her siparişin stok/bildirim sonucunu döner; sunum animasyonu gerçek durumu izler |
 
 ### Neden SNS + SQS birlikte (fan-out), neden tek SQS değil?
 
@@ -133,16 +133,16 @@ kendi tüketme hızında, birbirinden habersiz işler.
    olmadığıyla ilgilenmez.
 3. SNS, mesajı **eş zamanlı olarak** her iki aboneye (StockQueue,
    NotificationQueue) birer kopya halinde iletir.
-4. Stock Service, kendi kuyruğundan mesajı okur; önce `orderId`'yi
-   `ProcessedOrdersTable`'da koşullu olarak "claim" eder (aynı sipariş
-   ikinci kez teslim edilirse burada atlanır — bkz. Bölüm 8), ardından
-   `Stock` tablosunda `UpdateExpression` + `ConditionExpression` ile
-   **atomik ve koşullu** bir düşürme işlemi yapar (yetersiz stok
-   durumunda hata yutulur, mesaj başarıyla işlenmiş sayılır — bkz.
-   `src/stock_service/app.py`).
+4. Stock Service, kendi kuyruğundan mesajı okur; `ProcessedOrdersTable`
+   kaydını ve `Stock` tablosundaki koşullu stok düşümünü **tek DynamoDB
+   transaction'ında** yazar. Herhangi bir geçici hata iki yazımı da geri
+   alır; SQS mesajı tekrar teslim ettiğinde iş atlanmaz. Aynı sipariş
+   ikinci kez teslim edilirse idempotency koşulu transaction'ı iptal eder.
+   Stok yetersizse koşullu bir transaction sonucu `INSUFFICIENT_STOCK`
+   kaydı bırakır ve stoğu değiştirmez (`src/stock_service/app.py`).
 5. Notification Service, kendi kuyruğundan **bağımsız olarak** aynı
-   mesajı okur, aynı şekilde `orderId`'yi claim eder ve `Notifications`
-   tablosuna bir bildirim kaydı yazar.
+   mesajı okur; `ProcessedOrdersTable` idempotency kaydını ve
+   `Notifications` kaydını **tek transaction** içinde yazar.
 6. Adım 4 ve 5 birbirini beklemez; biri yavaşsa veya durdurulmuşsa diğeri
    etkilenmez (bkz. Bölüm 6).
 
@@ -200,9 +200,9 @@ sadece kendi ihtiyacı olan kaynağa erişir:
 |---|---|---|
 | Order Service | `DynamoDBCrudPolicy` | sadece `OrdersTable` |
 | Order Service | `SNSPublishMessagePolicy` | sadece `OrderEventsTopic`, sadece `Publish` |
-| Stock Service | `DynamoDBCrudPolicy` | `StockTable` + `ProcessedOrdersTable` (idempotency claim için) |
-| Notification Service | `DynamoDBCrudPolicy` | `NotificationsTable` + `ProcessedOrdersTable` (idempotency claim için) |
-| View Service | `DynamoDBReadPolicy` ×3 | `OrdersTable`, `StockTable`, `NotificationsTable` — **yazma izni yok**, sadece `Scan`/`GetItem` |
+| Stock Service | `dynamodb:TransactWriteItems` | yalnızca `StockTable` + `ProcessedOrdersTable` |
+| Notification Service | `dynamodb:TransactWriteItems` | yalnızca `NotificationsTable` + `ProcessedOrdersTable` |
+| View Service | `DynamoDBReadPolicy` ×4 | `OrdersTable`, `StockTable`, `NotificationsTable`, `ProcessedOrdersTable` — **yazma izni yok**, sadece okuma |
 
 Stock Service ve Notification Service, SNS'i veya birbirinin tablosunu
 göremez; sadece kendi SQS kuyruğunu tüketebilir (SAM'in otomatik ürettiği
@@ -232,9 +232,8 @@ DynamoDB vb.) kullanılmamıştır:
 | DynamoDB (on-demand) | okuma/yazma birimi başına | 25 GB depolama + sınırlı R/W (her zaman ücretsiz) |
 
 Bu projenin test hacmi (bir deploy, birkaç düzine test siparişi) Free
-Tier limitlerinin çok altındadır; beklenen maliyet **$0**'dır. Buna
-karşın, insan hatasına karşı tedbir olarak **AWS Billing → Budgets**
-üzerinden bir bütçe uyarısı tanımlanmalıdır (bkz. Bölüm 5). Proje
+Tier limitlerinin çok altındadır; beklenen maliyet **$0**'dır. Ek güvence
+olarak ayrı bütçe şablonu aylık uyarı da oluşturur (bkz. Bölüm 5). Proje
 tamamlandığında kaynakların silinmesi (`sam delete`, Bölüm 5) hem maliyet
 hem hijyen açısından zorunludur.
 
@@ -249,11 +248,15 @@ hem hijyen açısından zorunludur.
 
 ### Maliyet güvenliği (önemli)
 
-AWS konsolu → **Billing → Budgets** üzerinden bir bütçe uyarısı
-tanımlayın (örn. 5 $ eşik, e-posta bildirimi). Bu proje tamamen
+Önce `template-budget.yaml` dosyasını `us-east-1` bölgesinde dağıtın; AWS
+Budgets bu bölgede yönetilir. Şablon aylık **5 USD** bütçe oluşturur; gerçek harcama
+%80'i geçtiğinde ve tahmini harcama %100'ü aşacak görünüyorsa e-posta gönderir.
+AWS Budgets bildirimleri gecikmeli olabilir; bu eşikler anlık harcama alarmı
+değildir. Bu proje tamamen
 **pay-per-request** servisler kullanır (Lambda, API Gateway, SNS, SQS,
 DynamoDB on-demand); Free Tier limitleri içinde kalındığı sürece
-maliyet oluşmaz, ama tedbir olarak bütçe uyarısı kurulmalıdır.
+maliyet oluşmaz. Budget e-posta uyarıları AWS hesabı seviyesindedir ve ana
+uygulama yığınından bağımsız silinir.
 
 ### Deploy
 
@@ -261,14 +264,19 @@ maliyet oluşmaz, ama tedbir olarak bütçe uyarısı kurulmalıdır.
 git clone <bu-repo>
 cd bulut-event-siparis-sistemi
 
+aws cloudformation deploy --template-file template-budget.yaml --stack-name bulut-event-siparis-budget --parameter-overrides BudgetAlertEmail=mail-adresin@ornek.com --region us-east-1
+
 sam build
 sam deploy --guided
 # Stack adı: bulut-event-siparis-sistemi
-# Region: eu-central-1 (veya tercih ettiğiniz region)
+# Region: eu-north-1 (veya tercih ettiğiniz region)
 # Confirm changes before deploy: Y
 # Allow SAM CLI IAM role creation: Y
 # Save arguments to configuration file: Y
+# BudgetAlertEmail: operasyon e-postası (SNS alarm aboneliği)
 ```
+
+Komuttaki örnek e-posta adresini kendi adresinle değiştir.
 
 Deploy bitince çıktıda `ApiUrl` görünür. Bu URL'i not edin.
 
@@ -301,6 +309,8 @@ Sonuçları AWS konsolu → DynamoDB → ilgili tablolardan görebilirsiniz.
 
 ```bash
 sam delete
+aws cloudformation delete-stack --stack-name bulut-event-siparis-budget --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name bulut-event-siparis-budget --region us-east-1
 ```
 
 ## 6. Mesaj kaybolmaz testi (senaryo ve sonuç)
@@ -322,6 +332,11 @@ gösterilen adımlar:
    `Notifications` tablosunda 5 kaydın oluştuğu gösterilir.
 
 ### Gerçek deploy üzerinde çalıştırılmış test sonucu
+
+Bu tablolar, kaynak kodundaki atomik transaction değişikliklerinden önceki
+deploy'dan alınmıştır. Güncel kodu AWS'ye deploy etmeden bu sayılar yeni
+sürümün canlı doğrulaması olarak sunulmamalıdır; demo videosu için testi
+yeniden çalıştırıp sonuçları güncelleyin.
 
 Bu senaryo, `eu-north-1` bölgesinde gerçekten deploy edilmiş sistem
 üzerinde AWS CLI ile çalıştırılmış ve çıktılar aşağıdaki gibi
@@ -386,25 +401,28 @@ geldiğinde bekleyen 5 mesajın da kaybolmadan, tam olarak işlendiğini
 
 ## 8. Kısıtlar ve Öğrenilenler
 
-- **At-least-once teslimat → idempotency-key kontrolü:** SQS varsayılan
-  olarak bir mesajı birden fazla teslim edebilir (örn. Lambda zaman
-  aşımına uğrar ama işini bitirmiştir). Bu durumda Stock Service'in
-  `update_item` ile stoğu **tekrar düşürmesi** veya Notification
-  Service'in aynı sipariş için **ikinci bir bildirim kaydı** yazması
-  gerçek bir risktir — bu işlemler kendiliğinden idempotent değildir.
-  Bunu önlemek için ayrı bir `ProcessedOrdersTable` eklendi: her iki
-  servis de gerçek işi yapmadan önce `orderId` bazlı bir anahtarı
-  (`attribute_not_exists` koşuluyla) tek seferlik "claim" eder; aynı
-  mesaj ikinci kez gelirse koşullu yazma başarısız olur ve mesaj
-  sessizce atlanır (bkz. `src/stock_service/app.py`,
-  `src/notification_service/app.py` — `_already_processed`).
-  `eu-north-1`'deki gerçek deploy'da aynı `orderId` ile iki kez sipariş
-  gönderilerek doğrulanmıştır: stok tam olarak bir kez düştü, tek bir
-  bildirim kaydı oluştu.
+- **At-least-once teslimat → atomik idempotency:** SQS varsayılan olarak
+  bir mesajı birden fazla teslim edebilir. Stok düşümü ile
+  `ProcessedOrdersTable` kaydı aynı DynamoDB transaction'ında; bildirim
+  kaydı ile kendi idempotency kaydı da ayrı bir transaction'da yazılır.
+  Geçici hata transaction'ın tamamını geri alır; mesaj yeniden
+  denendiğinde iş yapılabilir. Aynı `orderId` ikinci kez gelirse koşullu
+  yazma tüm transaction'ı iptal eder ve yan etki tekrarlanmaz (bkz.
+  `src/stock_service/app.py`, `src/notification_service/app.py`).
+  Eski sürümün işlemden önce bıraktığı, tamamlanıp tamamlanmadığı belirsiz
+  idempotency anahtarları varsa bunları deploy öncesi CloudWatch ve DynamoDB
+  kayıtlarıyla uzlaştırın.
+  Önceki deploy sürümünde aynı `orderId` ile iki kez sipariş gönderme
+  denemesi yapıldı. Bu kaynak kodundaki transaction değişikliği henüz AWS'ye
+  yeniden dağıtılıp doğrulanmadı; güncel demo kaydı bu sürüm deploy edildikten
+  sonra yenilenmelidir.
 - **Sıra garantisi yok:** Standart SQS kuyrukları mesaj sırasını garanti
   etmez. Bu projede sipariş işleme sırası önemli olmadığından (her
   sipariş bağımsız işlenir) bu bir sorun değildir; sıra önemli olsaydı
   FIFO SQS kuyruğu gerekirdi.
+- **Bütçe uyarısı:** `template-budget.yaml` aylık 5 USD AWS Budget oluşturur; gerçek
+  maliyet %80'e çıktığında ve ay sonu tahmini %100'ü aştığında e-posta
+  yollar. Adres deploy sırasında `BudgetAlertEmail` parametresinden alınır.
 - **Gözlemlenebilirlik:** İlk sürümde sadece AWS konsolu/CLI ile manuel
   izleme vardı; ikinci iterasyonda DLQ + CloudWatch Alarm + SNS e-posta
   uyarısı eklendi (bkz. Bölüm 2). Alarmların `ApproximateNumberOfMessages`
@@ -422,11 +440,12 @@ geldiğinde bekleyen 5 mesajın da kaybolmadan, tam olarak işlendiğini
 ## 9. Proje yapısı
 
 ```
-template.yaml                  # AWS SAM — tüm altyapı (IaC)
+template.yaml                  # AWS SAM — uygulama altyapısı (IaC)
+template-budget.yaml           # AWS Budgets — ayrı us-east-1 yığını
 src/order_service/app.py       # POST /orders -> DynamoDB + SNS publish
 src/stock_service/app.py       # SQS -> stok düşürme (idempotency kontrollü)
 src/notification_service/app.py# SQS -> bildirim kaydı (idempotency kontrollü)
-src/view_service/app.py        # GET /orders, /stock, /notifications -> salt okunur sorgu
+src/view_service/app.py        # GET tablo sorguları, kuyruklar, alarmlar ve /order-status
 scripts/seed_stock.py          # başlangıç stok verisi
 scripts/send_orders.py         # test siparişi gönderici
 scripts/toggle_notification_service.sh  # demo için servisi aç/kapat (her iki servis için de kullanılabilir)

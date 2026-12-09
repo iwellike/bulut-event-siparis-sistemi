@@ -86,6 +86,30 @@
     border:1px solid var(--border); border-radius:16px; padding:36px 28px;
     background:var(--card); overflow-x:auto;
   }
+  .flow-tracker{
+    position:fixed; z-index:100; top:18px; right:18px; display:flex; align-items:center; gap:11px;
+    max-width:min(360px, calc(100vw - 36px)); padding:11px 15px; border:1px solid var(--border);
+    border-radius:14px; background:var(--card); background:color-mix(in srgb, var(--card) 92%, transparent);
+    box-shadow:0 12px 36px rgba(0,0,0,.22); backdrop-filter:blur(12px);
+    opacity:0; transform:translateY(-8px); pointer-events:none;
+    transition:opacity .25s, transform .25s, border-color .25s;
+  }
+  .flow-tracker.visible{opacity:1; transform:translateY(0);}
+  .flow-tracker.done{border-color:var(--green);}
+  .flow-tracker.error{border-color:var(--red);}
+  .flow-orb{width:11px; height:11px; flex:none; border-radius:50%; background:var(--orange);
+    box-shadow:0 0 0 5px rgba(255,153,0,.15), 0 0 18px var(--orange); animation:orb-breathe 1s ease-in-out infinite alternate;}
+  .flow-tracker.done .flow-orb{background:var(--green); box-shadow:0 0 0 5px rgba(62,207,126,.15), 0 0 18px var(--green);}
+  .flow-tracker.error .flow-orb{background:var(--red); box-shadow:0 0 0 5px rgba(255,107,107,.15), 0 0 18px var(--red);}
+  #flowStatus{font-size:.84rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .flow-packet{position:fixed; z-index:99; width:13px; height:13px; border-radius:50%; pointer-events:none;
+    background:radial-gradient(circle at 35% 30%, #fff4d6 0 12%, var(--orange2) 30%, var(--orange) 72%);
+    box-shadow:0 0 10px 4px rgba(255,153,0,.55), 0 0 24px rgba(255,153,0,.6); transform:translate(-50%,-50%);}
+  .node.active{animation:node-arrive .55s cubic-bezier(.2,.8,.2,1);}
+  @keyframes orb-breathe{to{transform:scale(1.2); box-shadow:0 0 0 8px rgba(255,153,0,.08), 0 0 24px var(--orange);}}
+  @keyframes node-arrive{0%{filter:brightness(1.8)}100%{filter:brightness(1)}}
+  @media (max-width:600px){.flow-tracker{top:10px; right:10px; max-width:calc(100vw - 20px); padding:9px 12px;}}
+  @media (prefers-reduced-motion:reduce){.flow-tracker,.flow-orb,.node.active{animation:none; transition:none;}}
   .flow-row{display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:nowrap; min-width:720px;}
   .node{
     position:relative; border:1.5px solid var(--border); border-radius:12px; padding:14px 16px;
@@ -307,6 +331,7 @@
 </style>
 </head>
 <body>
+<div id="flowTracker" class="flow-tracker" role="status" aria-live="polite"><span class="flow-orb"></span><span id="flowStatus">Sipariş akışı başladı</span></div>
 
 <header class="hero">
   <div class="wrap">
@@ -366,7 +391,7 @@
             <div class="node msg" id="n-stockq"><div class="t">StockQueue</div><div class="s">SQS</div><span class="queue-badge" id="stockQueueBadge">—</span></div>
             <div class="branch-arrow">↓</div>
             <div class="node svc" id="n-stockfn"><div class="t">Stock Service</div><div class="s">Lambda</div></div>
-            <div class="idem-note">✓ orderId claim → ProcessedOrders</div>
+            <div class="idem-note">✓ Transaction: stok + idempotency</div>
             <div class="branch-arrow">↓</div>
             <div class="node db" id="n-stockdb"><div class="t">Stock</div><div class="s">DynamoDB</div></div>
             <div class="dlq-note">3 başarısız deneme → StockDLQ</div>
@@ -375,7 +400,7 @@
             <div class="node msg" id="n-notifq"><div class="t">NotificationQueue</div><div class="s">SQS</div><span class="queue-badge" id="notifQueueBadge">—</span></div>
             <div class="branch-arrow">↓</div>
             <div class="node svc" id="n-notiffn"><div class="t">Notification Service</div><div class="s">Lambda</div></div>
-            <div class="idem-note">✓ orderId claim → ProcessedOrders</div>
+            <div class="idem-note">✓ Transaction: kayıt + idempotency</div>
             <div class="branch-arrow">↓</div>
             <div class="node db" id="n-notifdb"><div class="t">Notifications</div><div class="s">DynamoDB</div></div>
             <div class="dlq-note">3 başarısız deneme → NotificationDLQ</div>
@@ -392,7 +417,7 @@
         <div class="arrow">→</div>
         <div class="node svc"><div class="t">OpsAlerts</div><div class="s">SNS → e-posta</div></div>
         <div class="arrow">→</div>
-        <div class="node"><div class="t">📧 Geliştirici</div><div class="s">anlık uyarı</div></div>
+        <div class="node"><div class="t">📧 Geliştirici</div><div class="s">e-posta uyarısı</div></div>
       </div>
     </div>
   </div>
@@ -406,8 +431,8 @@
       <div class="step"><div class="num">1</div><p>İstemci <b>POST /orders</b> ile <code>{productId, quantity, customer}</code> gönderir.</p></div>
       <div class="step"><div class="num">2</div><p>Order Service, siparişi <b>Orders</b> tablosuna <code>CREATED</code> durumuyla yazar ve aynı nesneyi <b>OrderEvents</b> SNS topic'ine yayınlar. İstemciye <code>201 Created</code> döner — görevi burada biter.</p></div>
       <div class="step"><div class="num">3</div><p>SNS, mesajı <b>eş zamanlı</b> olarak hem StockQueue hem NotificationQueue'ya birer kopya halinde iletir (fan-out).</p></div>
-      <div class="step"><div class="num">4</div><p>Stock Service kendi kuyruğundan okur, önce <b>orderId'yi claim eder</b> (idempotency — aynı mesaj ikinci kez gelirse burada atlanır), ardından <b>atomik + koşullu</b> bir <code>UpdateExpression</code> ile stok adedini düşürür.</p></div>
-      <div class="step"><div class="num">5</div><p>Notification Service, Stock'tan tamamen <b>habersiz</b>, kendi kuyruğundan aynı mesajı okur, aynı şekilde orderId'yi claim edip bildirim kaydı oluşturur.</p></div>
+      <div class="step"><div class="num">4</div><p>Stock Service kendi kuyruğundan okur; <b>stok düşümünü ve orderId kaydını tek DynamoDB transaction'ında</b> yapar. İşlemlerden biri başarısız olursa ikisi de uygulanmaz ve SQS yeniden dener.</p></div>
+      <div class="step"><div class="num">5</div><p>Notification Service, Stock'tan tamamen <b>habersiz</b>, kendi kuyruğundan aynı mesajı okur; bildirim kaydı ve idempotency kaydını <b>tek transaction</b> içinde yazar.</p></div>
       <div class="step"><div class="num">6</div><p>Adım 4 ve 5 birbirini beklemez — biri yavaşlasa veya durdurulsa diğeri etkilenmez. Bu, bir sonraki bölümde canlı test edilen iddia.</p></div>
     </div>
   </div>
@@ -415,9 +440,9 @@
 
 <section>
   <div class="wrap">
-    <div class="eyebrow">Asıl Kanıt — Gerçek Deploy Üzerinde</div>
+    <div class="eyebrow">Dayanıklılık — Önceki Deploy'dan Test Kaydı</div>
     <h2>"Mesaj kaybolmaz" testi</h2>
-    <p class="lead">Notification servisinin SQS tetikleyicisi bilerek kapatıldı, servis "çökmüş" gibi davranırken sipariş gönderildi — <b>eu-north-1</b>'de gerçek deploy üzerinde çalıştırıldı.</p>
+    <p class="lead">Aşağıdaki sonuçlar, bu kaynak değişikliklerinden önceki deploy'da <b>eu-north-1</b> üzerinde alındı. Yeni transaction kodunun AWS'deki doğrulaması, bu sürüm yeniden deploy edildiğinde yapılmalı.</p>
 
     <div class="timeline">
       <div class="tl-item">
@@ -455,7 +480,7 @@
       </div>
     </div>
     <p class="lead" style="margin-top:8px; margin-bottom:0;">
-      <span class="pill green">Sonuç</span>&nbsp; Mesajlar servis kapalıyken <b>silinmedi</b>, kuyrukta bekledi ve servis geri geldiğinde <b>tam ve kayıpsız</b> işlendi. Stock Service bu süreçte tamamen bağımsız çalışmaya devam etti.
+      <span class="pill green">Önceki deploy sonucu</span>&nbsp; Mesajlar servis kapalıyken <b>silinmedi</b>, kuyrukta bekledi ve servis geri geldiğinde işlendi. Güncel kaynak sürümüyle aynı canlı testi tekrar çalıştırın.
     </p>
   </div>
 </section>
@@ -464,7 +489,7 @@
   <div class="wrap">
     <div class="eyebrow">Simetri Testi — Ders Rehberinin Orijinal Senaryosu</div>
     <h2>Aynı test, Stock Service üzerinde</h2>
-    <p class="lead">Ders rehberi bu testi "stok servisi kapalıyken mesajın kuyrukta beklemesi" olarak tarif eder. Aynı senaryo, bu kez <b>Stock Service</b> durdurularak tekrarlandı — <b>eu-north-1</b>'de gerçek deploy üzerinde.</p>
+    <p class="lead">Ders rehberi bu testi "stok servisi kapalıyken mesajın kuyrukta beklemesi" olarak tarif eder. Aşağıdaki kayıt, aynı senaryonun önceki deploy'da <b>Stock Service</b> durdurularak çalıştırıldığını gösterir.</p>
 
     <div class="timeline">
       <div class="tl-item">
@@ -502,7 +527,7 @@
       </div>
     </div>
     <p class="lead" style="margin-top:8px; margin-bottom:0;">
-      <span class="pill green">Sonuç</span>&nbsp; İki servis de birbirinden habersiz, bağımsız çalışıyor — hangisi durursa dursun, diğeri etkilenmiyor ve hiçbir mesaj kaybolmuyor.
+      <span class="pill green">Önceki deploy sonucu</span>&nbsp; İki kuyruk birbirinden bağımsız birikti ve tüketiciler açılınca işlendi. Yeni kod için bu testi yeniden çalıştırın.
     </p>
   </div>
 </section>
@@ -519,10 +544,10 @@
       </div>
       <div class="vs-card good">
         <h3>✓ ProcessedOrdersTable (bu proje)</h3>
-        <p>Her iki servis de gerçek işi yapmadan önce <code>orderId</code>'yi <code>attribute_not_exists</code> koşuluyla tek seferlik <b>claim</b> eder. Aynı mesaj ikinci kez gelirse koşullu yazma başarısız olur, mesaj sessizce atlanır.</p>
+        <p>İş etkisi ve <code>orderId</code> kaydı aynı DynamoDB transaction'ında yazılır. İşlem yarıda kalamaz; hata olursa SQS yeniden dener. Aynı sipariş tekrar gelirse koşullu transaction iptal olur ve iş ikinci kez uygulanmaz.</p>
       </div>
     </div>
-    <p class="lead" style="margin:28px 0 14px;">Aynı <code>orderId</code> ile 2 kez sipariş gönderilerek <b>eu-north-1</b>'de doğrulandı:</p>
+    <p class="lead" style="margin:28px 0 14px;">Aşağıdaki ölçüm önceki deploy sürümüne aittir; transaction değişikliği yeni sürümde tekrar doğrulanmalıdır.</p>
     <div class="metrics">
       <div class="metric"><span class="k">Gönderilen istek</span><span class="v">2 (aynı orderId)</span></div>
       <div class="metric"><span class="k">Stok düşüşü</span><span class="v chg">97 → 94 (tek sefer, -3)</span></div>
@@ -569,7 +594,7 @@
   <div class="wrap">
     <div class="eyebrow">Maliyet</div>
     <h2>Tamamen pay-per-request</h2>
-    <p class="lead">Sabit ücretli hiçbir kaynak yok (RDS, her zaman açık EC2, provisioned DynamoDB). Beklenen maliyet: <b style="color:var(--green)">$0</b> — Free Tier içinde.</p>
+    <p class="lead">Sabit ücretli hiçbir kaynak yok (RDS, her zaman açık EC2, provisioned DynamoDB). Düşük test hacminde beklenen maliyet düşüktür; gerçek maliyet kullanım ve AWS hesabının Free Tier koşullarına bağlıdır.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Servis</th><th>Fiyatlandırma</th><th>Free Tier (aylık)</th></tr></thead>
@@ -583,7 +608,7 @@
       </table>
     </div>
     <p class="lead" style="margin-top:20px; margin-bottom:0;">
-      İnsan hatasına karşı tedbir: <span class="pill green">Budget alert kurulu</span> — eşik üzeri anlık e-posta uyarısı.
+      <code>template-budget.yaml</code> aylık 5 USD AWS Budget kurar (<code>us-east-1</code>): <span class="pill green">%80 gerçek / %100 tahmini maliyet</span> — bildirimler gecikmeli gelebilir, anlık alarm değildir.
     </p>
   </div>
 </section>
@@ -600,7 +625,7 @@
       <span class="tech">📬 SQS + DLQ</span>
       <span class="tech">🗄️ DynamoDB (on-demand)</span>
       <span class="tech">📈 CloudWatch Alarms</span>
-      <span class="tech">💰 AWS Budgets</span>
+      <span class="tech">💰 AWS Budgets · 5 USD/ay</span>
       <span class="tech">🔁 ProcessedOrdersTable (idempotency)</span>
       <span class="tech">👁️ View Service (salt okunur GET)</span>
     </div>
@@ -694,6 +719,11 @@ async function sendOrder() {
     quantity: Number(document.getElementById('quantity').value),
     customer: document.getElementById('customer').value.trim(),
   };
+  if (!apiUrl) {
+    document.getElementById('flowStatus').textContent = 'Önce API URL alanını doldur';
+    document.getElementById('flowTracker').classList.add('visible');
+    return;
+  }
 
   btn.disabled = true;
   const entry = document.createElement('div');
@@ -701,22 +731,47 @@ async function sendOrder() {
   entry.innerHTML = `<div class="etitle">Gönderiliyor…</div><pre>${escapeHtml(JSON.stringify(payload))}</pre>`;
   log.prepend(entry);
 
+  const run = ++flowRun;
+  document.querySelectorAll('.flow-packet').forEach(packet => packet.remove());
+  const tracker = document.getElementById('flowTracker');
+  tracker.classList.add('visible');
+  tracker.classList.remove('done', 'error');
+  document.getElementById('flowStatus').textContent = 'Test başlatıldı · akış ekrana taşınıyor';
+
   try {
-    const res = await fetch(apiUrl, {
+    const stockRequest = fetchApiJson('stock').catch(() => null);
+    const orderRequest = fetch(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    });
-    const data = await res.json();
+    }).then(async res => {
+      const responseText = await res.text();
+      let data;
+      try { data = responseText ? JSON.parse(responseText) : {}; }
+      catch { data = { error: responseText || 'Sunucudan yanıt alınamadı' }; }
+      return { res, data };
+    }).catch(networkError => ({ networkError }));
+    const [stockBefore, result] = await Promise.all([stockRequest, animateOrderSubmission(run, orderRequest)]);
+
+    if (result.networkError) throw result.networkError;
+    const { res, data } = result;
     entry.className = 'entry ' + (res.ok ? 'ok' : 'err');
     entry.innerHTML = `<div class="etitle"><span>${res.ok ? '✓ Başarılı' : '✕ Hata'} — ${res.status}</span><span>${new Date().toLocaleTimeString()}</span></div><pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
     if (res.ok) {
-      animateFlow();
+      void followOrder(data, payload, stockBefore, run).catch(e => {
+        document.getElementById('flowStatus').textContent = `Akış izlenemedi · ${e.message}`;
+        document.getElementById('flowTracker').classList.add('visible');
+      });
       setTimeout(() => { loadTable(ltCurrent); refreshQueueBadges(); }, 1800);
+    } else {
+      document.getElementById('flowStatus').textContent = `İstek başarısız · HTTP ${res.status}`;
+      tracker.classList.add('error');
     }
   } catch (e) {
     entry.className = 'entry err';
     entry.innerHTML = `<div class="etitle">✕ İstek başarısız</div><pre>${escapeHtml(e.message)}</pre>`;
+    document.getElementById('flowStatus').textContent = `Bağlantı başarısız · ${e.message}`;
+    tracker.classList.add('visible', 'error');
   } finally {
     btn.disabled = false;
   }
@@ -736,6 +791,12 @@ let ltCurrent = 'orders';
 
 function ltApiBase() {
   return document.getElementById('apiUrl').value.trim().replace(/\/orders\/?$/, '');
+}
+
+async function fetchApiJson(path) {
+  const res = await fetch(`${ltApiBase()}/${path}`);
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return res.json();
 }
 
 async function loadTable(name) {
@@ -776,45 +837,200 @@ document.querySelectorAll('.lt-tab').forEach(btn => btn.addEventListener('click'
 document.getElementById('ltRefresh').addEventListener('click', () => loadTable(ltCurrent));
 loadTable('orders');
 
-function pulse(id, duration = 550) {
+function pulse(id, duration = 700) {
   const el = document.getElementById(id);
   if (!el) return;
   el.classList.add('active');
   setTimeout(() => el.classList.remove('active'), duration);
 }
 
-function animateFlow() {
-  const STEP = 420;
-  const trunk = ['n-client', 'n-apigw', 'n-orderfn', 'n-ordersdb', 'n-sns'];
-  trunk.forEach((id, i) => setTimeout(() => pulse(id), i * STEP));
+let flowRun = 0;
 
-  const branchStart = trunk.length * STEP;
-  const branches = [
-    ['n-stockq', 'n-stockfn', 'n-stockdb'],
-    ['n-notifq', 'n-notiffn', 'n-notifdb'],
-  ];
-  branches.forEach(branch => {
-    branch.forEach((id, i) => setTimeout(() => pulse(id), branchStart + i * STEP));
+async function animateLeg(packet, fromId, toId, label) {
+  const from = document.getElementById(fromId);
+  const to = document.getElementById(toId);
+  const tracker = document.getElementById('flowTracker');
+  const status = document.getElementById('flowStatus');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  status.textContent = label;
+  tracker.classList.add('visible');
+  pulse(fromId);
+  pulse(toId);
+  if (!from || !to) return Promise.resolve();
+
+  to.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center', inline: 'center' });
+  await new Promise(resolve => setTimeout(resolve, reducedMotion ? 40 : 500));
+  if (reducedMotion) return Promise.resolve();
+
+  const duration = 520;
+  const start = performance.now();
+  return new Promise(resolve => {
+    function frame(now) {
+      const progress = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const a = from.getBoundingClientRect();
+      const b = to.getBoundingClientRect();
+      packet.style.left = `${a.left + a.width / 2 + (b.left + b.width / 2 - a.left - a.width / 2) * eased}px`;
+      packet.style.top = `${a.top + a.height / 2 + (b.top + b.height / 2 - a.top - a.height / 2) * eased}px`;
+      if (progress < 1) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
   });
+}
 
-  const diagramHint = document.getElementById('diagramHint');
-  if (diagramHint) {
-    diagramHint.scrollIntoView({ behavior: 'smooth', block: 'center' });
+async function animateBranch(ids, label, run) {
+  const packet = document.createElement('span');
+  packet.className = 'flow-packet';
+  document.body.append(packet);
+  for (let i = 0; i < ids.length - 1 && run === flowRun; i++) {
+    await animateLeg(packet, ids[i], ids[i + 1], label);
   }
+  packet.remove();
+}
+
+async function animateOrderSubmission(run, orderRequest) {
+  document.getElementById('n-client').scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'center',
+    inline: 'center',
+  });
+  await new Promise(resolve => setTimeout(resolve, 450));
+  const trunkPacket = document.createElement('span');
+  trunkPacket.className = 'flow-packet';
+  document.body.append(trunkPacket);
+  const requestPath = [
+    ['n-client', 'n-apigw', 'İstek API Gateway’e ulaşıyor'],
+    ['n-apigw', 'n-orderfn', 'Order Service siparişi alıyor'],
+  ];
+  for (const [from, to, label] of requestPath) {
+    if (run !== flowRun) break;
+    await animateLeg(trunkPacket, from, to, label);
+  }
+  const result = await orderRequest;
+  if (!result.networkError && result.res.ok && run === flowRun) {
+    const acceptedPath = [
+    ['n-orderfn', 'n-ordersdb', 'Sipariş kaydı yazılıyor'],
+    ['n-ordersdb', 'n-sns', 'Olay SNS’e yayımlanıyor'],
+    ];
+    for (const [from, to, label] of acceptedPath) await animateLeg(trunkPacket, from, to, label);
+  }
+  trunkPacket.remove();
+  return result;
+}
+
+async function followOrder(order, payload, stockBefore, run) {
+  if (run !== flowRun) return;
+  const tracker = document.getElementById('flowTracker');
+  document.getElementById('flowStatus').textContent = 'Test akışı ekrana taşınıyor';
+  tracker.classList.remove('error');
+
+  const status = document.getElementById('flowStatus');
+  const deadline = Date.now() + 60000;
+  let stockAnimated = false;
+  let notificationAnimated = false;
+  let lastOrderStatus = { stock: 'PENDING', notification: 'PENDING' };
+  let lastQueues = { stock: 0, notifications: 0 };
+
+  while (Date.now() < deadline && run === flowRun) {
+    try {
+      const queues = await fetchApiJson('queues');
+      const orderStatus = await readOrderStatus(order, payload, stockBefore, queues);
+      lastOrderStatus = orderStatus;
+      lastQueues = queues;
+      updateQueueBadges(queues);
+
+      const stockDone = ['STOCK_DECREMENTED', 'INSUFFICIENT_STOCK'].includes(orderStatus.stock);
+      const notificationDone = orderStatus.notification === 'NOTIFICATION_CREATED';
+      if (stockDone && !stockAnimated) {
+        const label = orderStatus.stock === 'INSUFFICIENT_STOCK'
+          ? 'Stok yetersiz · sipariş güvenle reddedildi'
+          : 'Stok transaction ile düşürüldü';
+        await animateBranch(['n-sns', 'n-stockq', 'n-stockfn', 'n-stockdb'], label, run);
+        stockAnimated = true;
+      }
+      if (notificationDone && !notificationAnimated) {
+        await animateBranch(['n-sns', 'n-notifq', 'n-notiffn', 'n-notifdb'], 'Bildirim kaydı oluşturuldu', run);
+        notificationAnimated = true;
+      }
+      if (run !== flowRun) return;
+
+      if (stockDone && notificationDone) {
+        status.textContent = orderStatus.stock === 'INSUFFICIENT_STOCK'
+          ? 'Test tamamlandı · stok yetersiz, bildirim kaydedildi'
+          : 'Test tamamlandı · stok ve bildirim işlendi';
+        tracker.classList.add('done');
+        setTimeout(() => {
+          if (run === flowRun) tracker.classList.remove('visible', 'done');
+        }, 4000);
+        loadTable(ltCurrent);
+        return;
+      }
+
+      const stockText = stockDone ? 'stok işlendi' : `stok ${orderStatus.stock.toLowerCase()}`;
+      const notificationText = notificationDone
+        ? 'bildirim işlendi'
+        : `bildirim ${orderStatus.notification.toLowerCase()} · kuyrukta ${queues.notifications ?? 0}`;
+      status.textContent = `Canlı takip · ${stockText} · ${notificationText}`;
+    } catch (e) {
+      status.textContent = `Canlı sonuç bekleniyor · ${e.message}`;
+      tracker.classList.add('visible');
+    }
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+
+  const stockDone = ['STOCK_DECREMENTED', 'INSUFFICIENT_STOCK'].includes(lastOrderStatus.stock);
+  const notificationDone = lastOrderStatus.notification === 'NOTIFICATION_CREATED';
+  if (run === flowRun && !(stockDone && notificationDone)) {
+    status.textContent = `Takip sürüyor · stok: ${lastOrderStatus.stock.toLowerCase()} · bildirim: ${lastOrderStatus.notification.toLowerCase()} · kuyrukta ${lastQueues.notifications ?? 0}`;
+    tracker.classList.remove('done');
+  }
+}
+
+async function readOrderStatus(order, payload, stockBefore, queues) {
+  try {
+    const status = await fetchApiJson(`order-status?orderId=${encodeURIComponent(order.orderId)}`);
+    if (status.stock !== 'LEGACY_UNKNOWN' && status.notification !== 'LEGACY_UNKNOWN') return status;
+  } catch (e) {
+    if (!e.message.includes('HTTP 403') && !e.message.includes('HTTP 404')) throw e;
+  }
+
+  const [stock, notifications] = await Promise.all([
+    fetchApiJson('stock'),
+    fetchApiJson('notifications'),
+  ]);
+  const initial = stockBefore?.find(item => item.productId === payload.productId);
+  const current = stock.find(item => item.productId === payload.productId);
+  let stockOutcome = 'PENDING';
+  if (initial && current) {
+    if (Number(current.quantity) <= Number(initial.quantity) - payload.quantity) {
+      stockOutcome = 'STOCK_DECREMENTED';
+    } else if (Number(initial.quantity) < payload.quantity && Number(queues.stock) === 0) {
+      stockOutcome = 'INSUFFICIENT_STOCK';
+    }
+  }
+  return {
+    stock: stockOutcome,
+    notification: notifications.some(item => item.orderId === order.orderId)
+      ? 'NOTIFICATION_CREATED'
+      : 'PENDING',
+  };
 }
 
 async function refreshQueueBadges() {
   try {
-    const res = await fetch(`${ltApiBase()}/queues`);
-    const data = await res.json();
-    for (const [key, badgeId] of [['stock', 'stockQueueBadge'], ['notifications', 'notifQueueBadge']]) {
-      const badge = document.getElementById(badgeId);
-      if (!badge) continue;
-      badge.textContent = data[key];
-      badge.classList.toggle('has-msgs', data[key] > 0);
-    }
+    updateQueueBadges(await fetchApiJson('queues'));
   } catch (e) {
     // sessizce atla, rozetler eski değerinde kalır
+  }
+}
+
+function updateQueueBadges(data) {
+  for (const [key, badgeId] of [['stock', 'stockQueueBadge'], ['notifications', 'notifQueueBadge']]) {
+    const badge = document.getElementById(badgeId);
+    if (!badge) continue;
+    badge.textContent = data[key] ?? '—';
+    badge.classList.toggle('has-msgs', Number(data[key]) > 0);
   }
 }
 

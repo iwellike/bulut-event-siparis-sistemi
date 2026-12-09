@@ -8,6 +8,7 @@ dynamodb = boto3.resource("dynamodb")
 orders_table = dynamodb.Table(os.environ["ORDERS_TABLE"])
 stock_table = dynamodb.Table(os.environ["STOCK_TABLE"])
 notifications_table = dynamodb.Table(os.environ["NOTIFICATIONS_TABLE"])
+processed_table = dynamodb.Table(os.environ["PROCESSED_TABLE"])
 sqs = boto3.client("sqs")
 cloudwatch = boto3.client("cloudwatch")
 
@@ -30,6 +31,23 @@ ALARM_NAMES = {
 
 def handler(event, context):
     path = event.get("path", "")
+
+    if path == "/order-status":
+        params = event.get("queryStringParameters") or {}
+        order_id = params.get("orderId")
+        if not order_id:
+            return _response(400, {"error": "orderId gerekli"})
+        stock = processed_table.get_item(
+            Key={"idempotencyKey": f"stock:{order_id}"},
+        ).get("Item")
+        notification = processed_table.get_item(
+            Key={"idempotencyKey": f"notification:{order_id}"},
+        ).get("Item")
+        return _response(200, {
+            "orderId": order_id,
+            "stock": stock.get("outcome", "LEGACY_UNKNOWN") if stock else "PENDING",
+            "notification": notification.get("outcome", "LEGACY_UNKNOWN") if notification else "PENDING",
+        })
 
     if path == "/queues":
         return _response(200, {

@@ -3,15 +3,15 @@ Gerçek AWS'e bağlanmaz; boto3 mock'lanır. Çalıştırma: python tests/test_v
 """
 import json
 import os
-import sys
+from importlib.util import module_from_spec, spec_from_file_location
 import unittest
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "view_service"))
 os.environ["ORDERS_TABLE"] = "fake-orders"
 os.environ["STOCK_TABLE"] = "fake-stock"
 os.environ["NOTIFICATIONS_TABLE"] = "fake-notifications"
+os.environ["PROCESSED_TABLE"] = "fake-processed"
 os.environ["STOCK_QUEUE_URL"] = "https://sqs.fake/stock-queue"
 os.environ["NOTIFICATION_QUEUE_URL"] = "https://sqs.fake/notification-queue"
 os.environ["STOCK_DLQ_ALARM"] = "fake-StockDLQAlarm"
@@ -25,11 +25,12 @@ class ViewServiceTest(unittest.TestCase):
         self.orders_table = MagicMock()
         self.stock_table = MagicMock()
         self.notifications_table = MagicMock()
+        self.processed_table = MagicMock()
         patcher = patch("boto3.resource")
         self.addCleanup(patcher.stop)
         mock_resource = patcher.start()
         mock_resource.return_value.Table.side_effect = [
-            self.orders_table, self.stock_table, self.notifications_table,
+            self.orders_table, self.stock_table, self.notifications_table, self.processed_table,
         ]
 
         self.sqs = MagicMock()
@@ -38,9 +39,10 @@ class ViewServiceTest(unittest.TestCase):
         mock_client = patcher_sqs.start()
         mock_client.return_value = self.sqs
 
-        sys.modules.pop("app", None)
-        import app  # noqa: E402
-        self.app = app
+        path = os.path.join(os.path.dirname(__file__), "..", "src", "view_service", "app.py")
+        spec = spec_from_file_location("view_service_app", path)
+        self.app = module_from_spec(spec)
+        spec.loader.exec_module(self.app)
 
     def test_orders_en_yeniden_eskiye_siralanir(self):
         self.orders_table.scan.return_value = {"Items": [
@@ -86,6 +88,23 @@ class ViewServiceTest(unittest.TestCase):
         self.assertEqual(body["notificationDlq"], "ALARM")
         self.assertEqual(body["stockBacklog"], "OK")
         self.assertEqual(body["notificationBacklog"], "INSUFFICIENT_DATA")
+
+    def test_order_status_servis_islemlerini_doner(self):
+        self.processed_table.get_item.side_effect = [
+            {"Item": {"outcome": "STOCK_DECREMENTED"}},
+            {"Item": {"outcome": "NOTIFICATION_CREATED"}},
+        ]
+        resp = self.app.handler({"path": "/order-status", "queryStringParameters": {"orderId": "o1"}}, None)
+        self.assertEqual(resp["statusCode"], 200)
+        self.assertEqual(json.loads(resp["body"]), {
+            "orderId": "o1",
+            "stock": "STOCK_DECREMENTED",
+            "notification": "NOTIFICATION_CREATED",
+        })
+
+    def test_order_status_orderid_yoksa_400_doner(self):
+        resp = self.app.handler({"path": "/order-status", "queryStringParameters": {}}, None)
+        self.assertEqual(resp["statusCode"], 400)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,13 @@ Description: >
   Olay tabanlı sipariş sistemi - Order, Stock, Notification servisleri
   SNS (fan-out) + SQS (kuyruk) üzerinden haberleşir.
 
+Parameters:
+  BudgetAlertEmail:
+    Type: String
+    Description: Aylık AWS bütçe uyarılarının ve operasyon e-postalarının gönderileceği adres
+    AllowedPattern: ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$
+    ConstraintDescription: Geçerli bir e-posta adresi girin.
+
 Globals:
   Function:
     Runtime: python3.12
@@ -29,6 +36,26 @@ Globals:
       AllowOrigin: "'*'"
 
 Resources:
+
+  ApiDefault4xx:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: !Ref ServerlessRestApi
+      ResponseType: DEFAULT_4XX
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: "'*'"
+        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type'"
+        gatewayresponse.header.Access-Control-Allow-Methods: "'GET,POST,OPTIONS'"
+
+  ApiDefault5xx:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: !Ref ServerlessRestApi
+      ResponseType: DEFAULT_5XX
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: "'*'"
+        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type'"
+        gatewayresponse.header.Access-Control-Allow-Methods: "'GET,POST,OPTIONS'"
 
   # ---------- Mesajlaşma: 1 SNS topic, 2 SQS kuyruğu (fan-out) ----------
   OrderEventsTopic:
@@ -173,8 +200,13 @@ Resources:
       CodeUri: src/stock_service/
       Handler: app.handler
       Policies:
-        - DynamoDBCrudPolicy: {TableName: !Ref StockTable}
-        - DynamoDBCrudPolicy: {TableName: !Ref ProcessedOrdersTable}
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: dynamodb:TransactWriteItems
+              Resource:
+                - !GetAtt StockTable.Arn
+                - !GetAtt ProcessedOrdersTable.Arn
       Events:
         StockQueueEvent:
           Type: SQS
@@ -190,8 +222,13 @@ Resources:
       CodeUri: src/notification_service/
       Handler: app.handler
       Policies:
-        - DynamoDBCrudPolicy: {TableName: !Ref NotificationsTable}
-        - DynamoDBCrudPolicy: {TableName: !Ref ProcessedOrdersTable}
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: dynamodb:TransactWriteItems
+              Resource:
+                - !GetAtt NotificationsTable.Arn
+                - !GetAtt ProcessedOrdersTable.Arn
       Events:
         NotificationQueueEvent:
           Type: SQS
@@ -210,6 +247,7 @@ Resources:
         - DynamoDBReadPolicy: {TableName: !Ref OrdersTable}
         - DynamoDBReadPolicy: {TableName: !Ref StockTable}
         - DynamoDBReadPolicy: {TableName: !Ref NotificationsTable}
+        - DynamoDBReadPolicy: {TableName: !Ref ProcessedOrdersTable}
         - Statement:
             - Effect: Allow
               Action: sqs:GetQueueAttributes
@@ -233,6 +271,9 @@ Resources:
         ViewNotifications:
           Type: Api
           Properties: {Path: /notifications, Method: get}
+        ViewOrderStatus:
+          Type: Api
+          Properties: {Path: /order-status, Method: get}
         ViewQueues:
           Type: Api
           Properties: {Path: /queues, Method: get}
@@ -249,7 +290,7 @@ Resources:
     Properties:
       TopicArn: !Ref OpsAlertsTopic
       Protocol: email
-      Endpoint: meliketikir012@gmail.com
+      Endpoint: !Ref BudgetAlertEmail
 
   # Bir mesaj 3 denemeden sonra DLQ'ya düşerse (kalıcı hata), anında uyar.
   StockDLQAlarm:

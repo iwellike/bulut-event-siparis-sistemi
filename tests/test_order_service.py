@@ -3,11 +3,10 @@ Gerçek AWS'e bağlanmaz; boto3 mock'lanır. Çalıştırma: python tests/test_o
 """
 import json
 import os
-import sys
 import unittest
+from importlib.util import module_from_spec, spec_from_file_location
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "order_service"))
 os.environ["ORDERS_TABLE"] = "fake-table"
 os.environ["TOPIC_ARN"] = "arn:aws:sns:eu-north-1:000000000000:fake-topic"
 
@@ -29,9 +28,10 @@ class OrderServiceTest(unittest.TestCase):
         mock_client = patcher_sns.start()
         mock_client.return_value = self.sns
 
-        sys.modules.pop("app", None)
-        import app  # noqa: E402
-        self.app = app
+        path = os.path.join(os.path.dirname(__file__), "..", "src", "order_service", "app.py")
+        spec = spec_from_file_location("order_service_app", path)
+        self.app = module_from_spec(spec)
+        spec.loader.exec_module(self.app)
 
     def test_gecerli_siparis_201_doner_ve_yayinlanir(self):
         resp = self.app.handler(_api_event({"productId": "P1", "quantity": 2}), None)
@@ -52,6 +52,24 @@ class OrderServiceTest(unittest.TestCase):
         resp = self.app.handler(_api_event({"productId": "P1", "quantity": -1}), None)
         self.assertEqual(resp["statusCode"], 400)
         self.sns.publish.assert_not_called()
+
+    def test_kesirli_quantity_400_doner(self):
+        resp = self.app.handler(_api_event({"productId": "P1", "quantity": 1.5}), None)
+        self.assertEqual(resp["statusCode"], 400)
+        self.table.put_item.assert_not_called()
+
+    def test_gecersiz_json_400_ve_cors_basligi_doner(self):
+        resp = self.app.handler({"body": "{"}, None)
+        self.assertEqual(resp["statusCode"], 400)
+        self.assertEqual(resp["headers"]["Access-Control-Allow-Origin"], "*")
+        self.sns.publish.assert_not_called()
+
+    def test_yayin_hatasi_500_ve_cors_basligi_doner(self):
+        self.sns.publish.side_effect = RuntimeError("publish failed")
+        resp = self.app.handler(_api_event({"productId": "P1", "quantity": 1}), None)
+        self.assertEqual(resp["statusCode"], 500)
+        self.assertEqual(resp["headers"]["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(json.loads(resp["body"])["type"], "RuntimeError")
 
 
 if __name__ == "__main__":

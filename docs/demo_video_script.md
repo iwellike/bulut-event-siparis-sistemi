@@ -1,16 +1,16 @@
 # Demo videosu senaryosu (8-10 dakika)
 
 Bu dosya, teslim gereksinimindeki 8-10 dakikalık sesli demo videosu için
-sahne sahne bir akış sunar. Gerçek deploy edilmiş sistem (`eu-north-1`,
-stack: `bulut-event-siparis-sistemi`) üzerinde zaten bir kez test
-edilmiştir — buradaki komutlar ve beklenen sonuçlar gerçek çalıştırmadan
-alınmıştır.
+sahne sahne bir akış sunar. Önceki kaynak sürümü (`eu-north-1`, stack:
+`bulut-event-siparis-sistemi`) üzerinde bir kez test edilmiştir. Atomik
+transaction değişiklikleri henüz yeniden deploy edilmedi; videoda güncel
+kodu deploy edip aşağıdaki canlı senaryoları tekrar çalıştırın.
 
 ## 0. Hazırlık (video başlamadan önce)
 
 - AWS konsolunda şu sekmeleri aç: CloudFormation (stack), Lambda
-  (3 fonksiyon), SQS (StockQueue, NotificationQueue, StockDLQ,
-  NotificationDLQ), DynamoDB (3 tablo), CloudWatch Alarms.
+  (3 iş servisi + View Service), SQS (StockQueue, NotificationQueue, StockDLQ,
+  NotificationDLQ), DynamoDB (4 tablo), CloudWatch Alarms.
   Ekran kaydında sekmeler arası geçiş kolay olsun.
 - Bir terminal aç (PowerShell), proje klasörüne git.
 - `$env:AWS_PROFILE = "default"` ayarla.
@@ -28,11 +28,13 @@ Ekranda göster: README'deki mimari diyagramı (GitHub'da render edilmiş hali).
 
 - `template.yaml` dosyasını aç, sırayla göster:
   - `OrderEventsTopic` (SNS) → `StockQueue` + `NotificationQueue` (SQS, fan-out)
-  - 3 Lambda fonksiyonu ve her birinin IAM `Policies`'i (least privilege)
+  - 4 Lambda fonksiyonu ve her birinin IAM `Policies`'i (least privilege)
   - `StockDLQ` / `NotificationDLQ` + `RedrivePolicy`
   - `OpsAlertsTopic` + CloudWatch Alarmları
 - AWS konsolunda CloudFormation → Resources sekmesinde aynı kaynakların
   gerçekten oluştuğunu göster.
+- Bütçe uyarısının `us-east-1` bölgesindeki ayrı
+  `bulut-event-siparis-budget` yığınında olduğunu da göster.
 
 ## 3. Normal akış (2:30 - 4:00)
 
@@ -44,6 +46,8 @@ python scripts/send_orders.py <ApiUrl> 3
 - DynamoDB konsolunda: `Orders` tablosunda 3 yeni kayıt, `Stock`
   tablosunda `P1` adedinin düştüğünü, `Notifications` tablosunda 3 yeni
   bildirim olduğunu göster.
+- Tanıtım sayfasında animasyonun `/order-status` ve `/queues` yanıtlarını
+  izleyip servis kollarını yalnızca gerçek sonuç geldikten sonra tamamladığını göster.
 - Vurgu: "Tek bir HTTP isteği, iki bağımsız servisi aynı anda tetikledi."
 
 ## 4. Mesaj kaybolmaz testi — asıl kanıt (4:00 - 7:30)
@@ -89,17 +93,18 @@ ayrılması gereken kısım burası.
 
 ## 6. Kapanış (8:30 - 9:30)
 
-- Maliyet: "Tüm servisler pay-per-request, Free Tier içinde kaldık,
-  bütçe uyarısı kurulu."
-- `sam delete` komutunu (çalıştırmadan, sadece ekranda) göster: "Proje
-  teslim edildikten sonra bu komutla tüm kaynaklar silinecek."
+- Maliyet: "Kaynaklar talep üzerine ücretleniyor; maliyet hesabın Free Tier
+  durumuna bağlı. Ayrı bütçe yığını aylık 5 USD Budget kuruyor; %80 gerçek ve %100
+  tahmini maliyet bildirimleri gecikmeli gelebilir."
+- `sam delete` ve bütçe yığını için `aws cloudformation delete-stack`
+  komutlarını göster: "Proje bitince uygulama ve ayrı bütçe yığını silinecek."
 - GitHub reposunun linkini ekranda göster.
 
 ---
 
 **Not:** Bu senaryo gerçek bir çalıştırmada doğrulanmıştır (bkz.
 README Bölüm 6 — "Gerçek deploy üzerinde çalıştırılmış test sonucu").
-Video çekerken aynı adımları tekrar çalıştırman yeterli; sayılar
+Yeni kodu deploy edip adımları tekrar çalıştır; sayılar
 (stok adedi, kayıt sayısı) senin deploy'unda farklı olacaktır, önemli
 olan örüntü: kuyruk birikir → servis açılınca boşalır → hiçbir kayıt
 eksik kalmaz.
