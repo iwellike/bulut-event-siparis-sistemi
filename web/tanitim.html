@@ -843,6 +843,11 @@ function pulse(id, duration = 700) {
 
 let flowRun = 0;
 
+function isComfortablyInView(el, margin = 70) {
+  const r = el.getBoundingClientRect();
+  return r.top >= margin && r.bottom <= (window.innerHeight - margin);
+}
+
 async function animateLeg(packet, fromId, toId, label) {
   const from = document.getElementById(fromId);
   const to = document.getElementById(toId);
@@ -853,13 +858,16 @@ async function animateLeg(packet, fromId, toId, label) {
   tracker.classList.add('visible');
   pulse(fromId);
   pulse(toId);
-  if (!from || !to) return Promise.resolve();
+  if (!from || !to || reducedMotion) return Promise.resolve();
 
-  to.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center', inline: 'center' });
-  await new Promise(resolve => setTimeout(resolve, reducedMotion ? 40 : 500));
-  if (reducedMotion) return Promise.resolve();
+  // Sadece hedef ekran dışındaysa kaydır — her adımda zorla kaydırmak
+  // akışı kesintiye uğratıp sarsıntılı/takılan bir his veriyordu.
+  if (!isComfortablyInView(to) || !isComfortablyInView(from)) {
+    to.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    await new Promise(resolve => setTimeout(resolve, 420));
+  }
 
-  const duration = 520;
+  const duration = 480;
   const start = performance.now();
   return new Promise(resolve => {
     function frame(now) {
@@ -887,12 +895,12 @@ async function animateBranch(ids, label, run) {
 }
 
 async function animateOrderSubmission(run, orderRequest) {
-  document.getElementById('n-client').scrollIntoView({
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    block: 'center',
-    inline: 'center',
-  });
-  await new Promise(resolve => setTimeout(resolve, 450));
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clientNode = document.getElementById('n-client');
+  if (!reducedMotion && !isComfortablyInView(clientNode)) {
+    clientNode.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    await new Promise(resolve => setTimeout(resolve, 420));
+  }
   const trunkPacket = document.createElement('span');
   trunkPacket.className = 'flow-packet';
   document.body.append(trunkPacket);
