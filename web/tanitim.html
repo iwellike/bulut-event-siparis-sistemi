@@ -122,13 +122,10 @@
     box-shadow:0 0 0 4px rgba(255,153,0,.18), 0 0 18px rgba(255,153,0,.35);
   }
   .queue-badge{
-    position:absolute; top:-9px; right:-9px; min-width:20px; height:20px; padding:0 5px;
-    border-radius:999px; background:var(--card); border:1.5px solid var(--border);
-    font-size:.68rem; font-weight:800; font-family:var(--mono); color:var(--muted);
-    display:flex; align-items:center; justify-content:center; line-height:1;
-    transition:color .2s, border-color .2s;
+    font-family:var(--mono); font-weight:800; color:var(--muted);
+    transition:color .2s;
   }
-  .queue-badge.has-msgs{color:var(--orange2); border-color:var(--orange);}
+  .queue-badge.has-msgs{color:var(--orange2);}
   .node .s{font-size:.72rem; color:var(--muted); margin-top:2px;}
   .node.svc{border-color:rgba(255,153,0,.5);}
   .node.db{border-color:rgba(90,169,255,.5);}
@@ -365,7 +362,7 @@
     <h2>Uçtan uca akış</h2>
     <p class="lead">Tek bir <code>POST /orders</code> isteği, SNS fan-out ile iki bağımsız servisi aynı anda tetikler.</p>
 
-    <p class="lead" id="diagramHint" style="margin-top:-18px; margin-bottom:22px; font-size:.85rem;">↳ Yukarıdaki <b>TEST</b> bölümünden sipariş gönderince istek bu diyagramda canlı olarak izlenir.</p>
+    <p class="lead" id="diagramHint" style="margin-top:-18px; margin-bottom:22px; font-size:.85rem;">→ Yukarıdaki <b>TEST</b> bölümünden sipariş gönderince istek bu diyagramda canlı olarak izlenir.</p>
 
     <div class="diagram">
       <div class="flow-row">
@@ -388,7 +385,7 @@
         </div>
         <div class="fanout-top">
           <div class="branch">
-            <div class="node msg" id="n-stockq"><div class="t">StockQueue</div><div class="s">SQS</div><span class="queue-badge" id="stockQueueBadge">—</span></div>
+            <div class="node msg" id="n-stockq"><div class="t">StockQueue</div><div class="s">SQS · <span class="queue-badge" id="stockQueueBadge">—</span> msg</div></div>
             <div class="branch-arrow">↓</div>
             <div class="node svc" id="n-stockfn"><div class="t">Stock Service</div><div class="s">Lambda</div></div>
             <div class="idem-note">✓ Transaction: stok + idempotency</div>
@@ -397,7 +394,7 @@
             <div class="dlq-note">3 başarısız deneme → StockDLQ</div>
           </div>
           <div class="branch">
-            <div class="node msg" id="n-notifq"><div class="t">NotificationQueue</div><div class="s">SQS</div><span class="queue-badge" id="notifQueueBadge">—</span></div>
+            <div class="node msg" id="n-notifq"><div class="t">NotificationQueue</div><div class="s">SQS · <span class="queue-badge" id="notifQueueBadge">—</span> msg</div></div>
             <div class="branch-arrow">↓</div>
             <div class="node svc" id="n-notiffn"><div class="t">Notification Service</div><div class="s">Lambda</div></div>
             <div class="idem-note">✓ Transaction: kayıt + idempotency</div>
