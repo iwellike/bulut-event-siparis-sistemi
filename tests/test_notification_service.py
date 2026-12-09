@@ -38,11 +38,11 @@ class NotificationServiceTest(unittest.TestCase):
         self.client.transact_write_items.assert_called_once()
         actions = self.client.transact_write_items.call_args.kwargs["TransactItems"]
         self.assertEqual(len(actions), 2)
-        self.assertEqual(actions[0]["Put"]["Item"]["idempotencyKey"], {"S": "notification:o1"})
+        self.assertEqual(actions[0]["Put"]["Item"]["idempotencyKey"], "notification:o1")
         notification = actions[1]["Put"]["Item"]
-        self.assertEqual(notification["orderId"], {"S": "o1"})
-        self.assertIn("P1", notification["message"]["S"])
-        self.assertIn("melike", notification["message"]["S"])
+        self.assertEqual(notification["orderId"], "o1")
+        self.assertIn("P1", notification["message"])
+        self.assertIn("melike", notification["message"])
 
     def test_batch_icindeki_tum_siparisler_islenir(self):
         orders = [
@@ -56,7 +56,7 @@ class NotificationServiceTest(unittest.TestCase):
         order = {"orderId": "o3", "productId": "P1", "quantity": 1}
         self.app.handler(_sqs_event(order), None)
         notification = self.client.transact_write_items.call_args.kwargs["TransactItems"][1]["Put"]["Item"]
-        self.assertIn("anonim", notification["message"]["S"])
+        self.assertIn("anonim", notification["message"])
 
     def test_ayni_siparis_ikinci_kez_gelirse_tekrar_bildirim_yazilmaz(self):
         order = {"orderId": "o4", "productId": "P1", "quantity": 1, "customer": "melike"}

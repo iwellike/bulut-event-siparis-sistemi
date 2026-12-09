@@ -4,15 +4,12 @@ import uuid
 from datetime import datetime, timezone
 
 import boto3
-from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 
 dynamodb = boto3.resource("dynamodb")
 notifications_table = dynamodb.Table(os.environ["NOTIFICATIONS_TABLE"])
 NOTIFICATIONS_TABLE = os.environ["NOTIFICATIONS_TABLE"]
 PROCESSED_TABLE = os.environ["PROCESSED_TABLE"]
-serializer = TypeSerializer()
-serializer = TypeSerializer()
 
 
 def handler(event, context):
@@ -31,18 +28,21 @@ def handler(event, context):
         }
 
         try:
+            # table.meta.client zaten Python değerlerini DynamoDB tipine
+            # otomatik çevirir; elle TypeSerializer kullanmak çifte
+            # dönüşüme (örn. sayı -> Map) yol açar.
             notifications_table.meta.client.transact_write_items(TransactItems=[
                 {"Put": {
                     "TableName": PROCESSED_TABLE,
-                    "Item": _serialize_item({
+                    "Item": {
                         "idempotencyKey": f"notification:{order_id}",
                         "outcome": "NOTIFICATION_CREATED",
-                    }),
+                    },
                     "ConditionExpression": "attribute_not_exists(idempotencyKey)",
                 }},
                 {"Put": {
                     "TableName": NOTIFICATIONS_TABLE,
-                    "Item": _serialize_item(notification),
+                    "Item": notification,
                 }},
             ])
             print(message)
@@ -56,7 +56,3 @@ def handler(event, context):
                 print(f"Zaten işlenmiş, atlanıyor (idempotent): sipariş {order_id}")
                 continue
             raise
-
-
-def _serialize_item(item):
-    return {key: serializer.serialize(value) for key, value in item.items()}

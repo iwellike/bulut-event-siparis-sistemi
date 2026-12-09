@@ -47,8 +47,8 @@ class StockServiceTest(unittest.TestCase):
         self.client.transact_write_items.assert_called_once()
         actions = self.client.transact_write_items.call_args.kwargs["TransactItems"]
         self.assertEqual(len(actions), 2)
-        self.assertEqual(actions[0]["Put"]["Item"]["idempotencyKey"], {"S": "stock:o1"})
-        self.assertEqual(actions[1]["Update"]["ExpressionAttributeValues"][":q"], {"N": "2"})
+        self.assertEqual(actions[0]["Put"]["Item"]["idempotencyKey"], "stock:o1")
+        self.assertEqual(actions[1]["Update"]["ExpressionAttributeValues"][":q"], 2)
 
     def test_yetersiz_stok_hata_yutulur(self):
         self.client.transact_write_items.side_effect = [

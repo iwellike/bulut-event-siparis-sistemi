@@ -2,14 +2,12 @@ import json
 import os
 
 import boto3
-from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 
 dynamodb = boto3.resource("dynamodb")
 stock_table = dynamodb.Table(os.environ["STOCK_TABLE"])
 STOCK_TABLE = os.environ["STOCK_TABLE"]
 PROCESSED_TABLE = os.environ["PROCESSED_TABLE"]
-serializer = TypeSerializer()
 
 
 def handler(event, context):
@@ -36,18 +34,21 @@ def handler(event, context):
 
 
 def _transact_stock_update(order_id, product_id, quantity):
+    # table.meta.client zaten Python değerlerini DynamoDB tipine otomatik
+    # çevirir (resource katmanının event hook'ları); burada TypeSerializer
+    # ile elle serileştirmek çifte dönüşüme (örn. sayı -> Map) yol açar.
     stock_table.meta.client.transact_write_items(TransactItems=[
         {"Put": {
             "TableName": PROCESSED_TABLE,
-            "Item": _serialize_item({"idempotencyKey": f"stock:{order_id}", "outcome": "STOCK_DECREMENTED"}),
+            "Item": {"idempotencyKey": f"stock:{order_id}", "outcome": "STOCK_DECREMENTED"},
             "ConditionExpression": "attribute_not_exists(idempotencyKey)",
         }},
         {"Update": {
             "TableName": STOCK_TABLE,
-            "Key": _serialize_item({"productId": product_id}),
+            "Key": {"productId": product_id},
             "UpdateExpression": "SET quantity = quantity - :q",
             "ConditionExpression": "quantity >= :q",
-            "ExpressionAttributeValues": _serialize_item({":q": quantity}),
+            "ExpressionAttributeValues": {":q": quantity},
         }},
     ])
 
@@ -57,14 +58,14 @@ def _record_insufficient_stock(order_id, product_id, quantity):
         stock_table.meta.client.transact_write_items(TransactItems=[
             {"Put": {
                 "TableName": PROCESSED_TABLE,
-                "Item": _serialize_item({"idempotencyKey": f"stock:{order_id}", "outcome": "INSUFFICIENT_STOCK"}),
+                "Item": {"idempotencyKey": f"stock:{order_id}", "outcome": "INSUFFICIENT_STOCK"},
                 "ConditionExpression": "attribute_not_exists(idempotencyKey)",
             }},
             {"ConditionCheck": {
                 "TableName": STOCK_TABLE,
-                "Key": _serialize_item({"productId": product_id}),
+                "Key": {"productId": product_id},
                 "ConditionExpression": "attribute_not_exists(quantity) OR quantity < :q",
-                "ExpressionAttributeValues": _serialize_item({":q": quantity}),
+                "ExpressionAttributeValues": {":q": quantity},
             }},
         ])
     except ClientError as e:
@@ -73,7 +74,3 @@ def _record_insufficient_stock(order_id, product_id, quantity):
             if reasons[0].get("Code") == "ConditionalCheckFailed":
                 return  # Another delivery already recorded this order.
         raise
-
-
-def _serialize_item(item):
-    return {key: serializer.serialize(value) for key, value in item.items()}

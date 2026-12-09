@@ -203,7 +203,14 @@ Resources:
         - Version: "2012-10-17"
           Statement:
             - Effect: Allow
-              Action: dynamodb:TransactWriteItems
+              # TransactWriteItems'ın kendisi yetmez; DynamoDB her TransactItem'ın
+              # alttaki aksiyonu için de ayrıca izin ister (AWS'nin belgelenmiş
+              # davranışı), yoksa yanıltıcı bir ValidationException döner.
+              Action:
+                - dynamodb:TransactWriteItems
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:ConditionCheckItem
               Resource:
                 - !GetAtt StockTable.Arn
                 - !GetAtt ProcessedOrdersTable.Arn
@@ -225,7 +232,12 @@ Resources:
         - Version: "2012-10-17"
           Statement:
             - Effect: Allow
-              Action: dynamodb:TransactWriteItems
+              # TransactWriteItems'ın kendisi yetmez; DynamoDB her TransactItem'ın
+              # alttaki aksiyonu için de ayrıca izin ister (AWS'nin belgelenmiş
+              # davranışı), yoksa yanıltıcı bir ValidationException döner.
+              Action:
+                - dynamodb:TransactWriteItems
+                - dynamodb:PutItem
               Resource:
                 - !GetAtt NotificationsTable.Arn
                 - !GetAtt ProcessedOrdersTable.Arn
