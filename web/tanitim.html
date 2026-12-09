@@ -440,9 +440,9 @@
 
 <section>
   <div class="wrap">
-    <div class="eyebrow">Dayanıklılık — Önceki Deploy'dan Test Kaydı</div>
+    <div class="eyebrow">Asıl Kanıt — Gerçek Deploy Üzerinde</div>
     <h2>"Mesaj kaybolmaz" testi</h2>
-    <p class="lead">Aşağıdaki sonuçlar, bu kaynak değişikliklerinden önceki deploy'da <b>eu-north-1</b> üzerinde alındı. Yeni transaction kodunun AWS'deki doğrulaması, bu sürüm yeniden deploy edildiğinde yapılmalı.</p>
+    <p class="lead">Notification servisinin SQS tetikleyicisi bilerek kapatıldı, servis "çökmüş" gibi davranırken sipariş gönderildi — <b>eu-north-1</b>'de, güncel transaction tabanlı kod üzerinde çalıştırıldı.</p>
 
     <div class="timeline">
       <div class="tl-item">
@@ -451,8 +451,8 @@
           <h4>1️⃣ Notification servisi durduruldu (event source mapping disabled), poller'ın durması için 60 sn beklendi</h4>
           <div class="metrics">
             <div class="metric"><span class="k">NotificationQueue</span><span class="v">0</span></div>
-            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">10</span></div>
-            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">90</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">24</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">64</span></div>
           </div>
         </div>
       </div>
@@ -462,25 +462,25 @@
           <h4>2️⃣ 5 yeni sipariş gönderildi (<code>send_orders.py</code>) — Notification servisi kapalıyken</h4>
           <div class="metrics">
             <div class="metric"><span class="k">NotificationQueue</span><span class="v chg">5 ⟵ birikti</span></div>
-            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">10 (değişmedi)</span></div>
-            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v chg">85 ⟵ bağımsız çalıştı</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">24 (değişmedi)</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v chg">59 ⟵ bağımsız çalıştı</span></div>
           </div>
         </div>
       </div>
       <div class="tl-item">
         <div class="tl-dot-col"><div class="tl-dot" style="background:var(--green);"></div></div>
         <div class="tl-body">
-          <h4>3️⃣ Notification servisi yeniden açıldı, ~45 sn sonra</h4>
+          <h4>3️⃣ Notification servisi yeniden açıldı</h4>
           <div class="metrics">
             <div class="metric"><span class="k">NotificationQueue</span><span class="v chg">0 ⟵ tamamen boşaldı</span></div>
-            <div class="metric"><span class="k">Notifications kayıt</span><span class="v chg">15 ⟵ +5, hiçbiri kayıp değil</span></div>
-            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">85</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v chg">29 ⟵ +5, hiçbiri kayıp değil</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">59</span></div>
           </div>
         </div>
       </div>
     </div>
     <p class="lead" style="margin-top:8px; margin-bottom:0;">
-      <span class="pill green">Önceki deploy sonucu</span>&nbsp; Mesajlar servis kapalıyken <b>silinmedi</b>, kuyrukta bekledi ve servis geri geldiğinde işlendi. Güncel kaynak sürümüyle aynı canlı testi tekrar çalıştırın.
+      <span class="pill green">Sonuç</span>&nbsp; Mesajlar servis kapalıyken <b>silinmedi</b>, kuyrukta bekledi ve servis geri geldiğinde <b>tam ve kayıpsız</b> işlendi. Stock Service bu süreçte tamamen bağımsız çalışmaya devam etti.
     </p>
   </div>
 </section>
@@ -489,7 +489,7 @@
   <div class="wrap">
     <div class="eyebrow">Simetri Testi — Ders Rehberinin Orijinal Senaryosu</div>
     <h2>Aynı test, Stock Service üzerinde</h2>
-    <p class="lead">Ders rehberi bu testi "stok servisi kapalıyken mesajın kuyrukta beklemesi" olarak tarif eder. Aşağıdaki kayıt, aynı senaryonun önceki deploy'da <b>Stock Service</b> durdurularak çalıştırıldığını gösterir.</p>
+    <p class="lead">Ders rehberi bu testi "stok servisi kapalıyken mesajın kuyrukta beklemesi" olarak tarif eder. Aynı senaryo, bu kez <b>Stock Service</b> durdurularak tekrarlandı — <b>eu-north-1</b>'de, güncel kod üzerinde.</p>
 
     <div class="timeline">
       <div class="tl-item">
@@ -498,8 +498,8 @@
           <h4>1️⃣ Stock servisi durduruldu, poller'ın durması için 60 sn beklendi</h4>
           <div class="metrics">
             <div class="metric"><span class="k">StockQueue</span><span class="v">0</span></div>
-            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">94</span></div>
-            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">4</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">59</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">29</span></div>
           </div>
         </div>
       </div>
@@ -509,25 +509,25 @@
           <h4>2️⃣ 5 yeni sipariş gönderildi — Stock servisi kapalıyken</h4>
           <div class="metrics">
             <div class="metric"><span class="k">StockQueue</span><span class="v chg">5 ⟵ birikti ("Number of messages available: 5")</span></div>
-            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">94 (değişmedi)</span></div>
-            <div class="metric"><span class="k">Notifications kayıt</span><span class="v chg">9 ⟵ bağımsız çalıştı</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v">59 (değişmedi)</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v chg">34 ⟵ bağımsız çalıştı</span></div>
           </div>
         </div>
       </div>
       <div class="tl-item">
         <div class="tl-dot-col"><div class="tl-dot" style="background:var(--green);"></div></div>
         <div class="tl-body">
-          <h4>3️⃣ Stock servisi yeniden açıldı, ~10 sn içinde kuyruk boşaldı</h4>
+          <h4>3️⃣ Stock servisi yeniden açıldı, saniyeler içinde kuyruk boşaldı</h4>
           <div class="metrics">
             <div class="metric"><span class="k">StockQueue</span><span class="v chg">0 ⟵ tamamen boşaldı</span></div>
-            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v chg">89 ⟵ tam 5 adet düştü, kayıpsız</span></div>
-            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">9 (değişmedi)</span></div>
+            <div class="metric"><span class="k">Stock P1 adedi</span><span class="v chg">54 ⟵ tam 5 adet düştü, kayıpsız</span></div>
+            <div class="metric"><span class="k">Notifications kayıt</span><span class="v">34 (değişmedi)</span></div>
           </div>
         </div>
       </div>
     </div>
     <p class="lead" style="margin-top:8px; margin-bottom:0;">
-      <span class="pill green">Önceki deploy sonucu</span>&nbsp; İki kuyruk birbirinden bağımsız birikti ve tüketiciler açılınca işlendi. Yeni kod için bu testi yeniden çalıştırın.
+      <span class="pill green">Sonuç</span>&nbsp; İki servis de birbirinden habersiz, bağımsız çalışıyor — hangisi durursa dursun, diğeri etkilenmiyor ve hiçbir mesaj kaybolmuyor.
     </p>
   </div>
 </section>
@@ -547,10 +547,10 @@
         <p>İş etkisi ve <code>orderId</code> kaydı aynı DynamoDB transaction'ında yazılır. İşlem yarıda kalamaz; hata olursa SQS yeniden dener. Aynı sipariş tekrar gelirse koşullu transaction iptal olur ve iş ikinci kez uygulanmaz.</p>
       </div>
     </div>
-    <p class="lead" style="margin:28px 0 14px;">Aşağıdaki ölçüm önceki deploy sürümüne aittir; transaction değişikliği yeni sürümde tekrar doğrulanmalıdır.</p>
+    <p class="lead" style="margin:28px 0 14px;">Aynı <code>orderId</code> ile 2 kez sipariş gönderilerek <b>eu-north-1</b>'de, güncel transaction kodu üzerinde doğrulandı:</p>
     <div class="metrics">
       <div class="metric"><span class="k">Gönderilen istek</span><span class="v">2 (aynı orderId)</span></div>
-      <div class="metric"><span class="k">Stok düşüşü</span><span class="v chg">97 → 94 (tek sefer, -3)</span></div>
+      <div class="metric"><span class="k">Stok düşüşü</span><span class="v chg">67 → 64 (tek sefer, -3)</span></div>
       <div class="metric"><span class="k">Bildirim kaydı</span><span class="v chg">1 (iki değil)</span></div>
     </div>
   </div>

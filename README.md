@@ -65,7 +65,7 @@ Proje, dersin 15. konusunda tanımlanan gereksinimleri karşılar:
 | Sipariş, stok, bildirim servisleri mesaj kuyruğu üzerinden haberleşir | ✅ SNS fan-out + 2x SQS |
 | AWS SQS/SNS veya Google Pub/Sub kullanımı | ✅ AWS SNS + SQS |
 | Bulut fonksiyonları | ✅ AWS Lambda (3 iş servisi + salt okunur View Service) |
-| Bir servis kapalıyken mesajların kaybolmadığını gösteren test | ✅ Önceki deploy'da denendi; güncel transaction sürümü için tekrar çalıştırılmalı |
+| Bir servis kapalıyken mesajların kaybolmadığını gösteren test | ✅ Bölüm 6 — güncel transaction kodu üzerinde gerçek deploy'da doğrulandı |
 | GitHub deposu + README | ✅ bu depo |
 | Mimari diyagramı | ✅ Bölüm 2 (mermaid) |
 | 5-10 sayfalık proje raporu (README'ye gömülü) | ✅ bu dosyanın tamamı |
@@ -333,20 +333,16 @@ gösterilen adımlar:
 
 ### Gerçek deploy üzerinde çalıştırılmış test sonucu
 
-Bu tablolar, kaynak kodundaki atomik transaction değişikliklerinden önceki
-deploy'dan alınmıştır. Güncel kodu AWS'ye deploy etmeden bu sayılar yeni
-sürümün canlı doğrulaması olarak sunulmamalıdır; demo videosu için testi
-yeniden çalıştırıp sonuçları güncelleyin.
-
-Bu senaryo, `eu-north-1` bölgesinde gerçekten deploy edilmiş sistem
-üzerinde AWS CLI ile çalıştırılmış ve çıktılar aşağıdaki gibi
-doğrulanmıştır (başlangıç stoğu 100, önceden 10 sipariş işlenmişti):
+Bu senaryo, `eu-north-1` bölgesinde gerçekten deploy edilmiş **güncel
+transaction tabanlı kod** üzerinde AWS CLI ile çalıştırılmış ve çıktılar
+aşağıdaki gibi doğrulanmıştır (`Notifications` sayısı tam DynamoDB
+`Scan` ile sayılmıştır):
 
 | Adım | NotificationQueue `ApproximateNumberOfMessages` | Notifications tablosu kayıt sayısı | Stock tablosu P1 adedi |
 |---|---|---|---|
-| Notification servisi kapatılır (`update-event-source-mapping --no-enabled`), poller'ın tamamen durması için 60 sn beklenir | 0 | 10 | 90 |
-| 5 yeni sipariş gönderilir (`send_orders.py`) | **5** (kuyrukta birikti, işlenmedi) | **10** (değişmedi) | **85** (Stock servisi bağımsız çalışmaya devam etti) |
-| Notification servisi tekrar açılır (`--enabled`), ~45 sn beklenir | **0** (tamamen boşaldı) | **15** (5 yeni kayıt eklendi, hiçbiri kaybolmadı) | 85 |
+| Notification servisi kapatılır (`update-event-source-mapping --no-enabled`), poller'ın tamamen durması için 60+15 sn beklenir | 0 | 24 | 64 |
+| 5 yeni sipariş gönderilir (`send_orders.py`) | **5** (kuyrukta birikti, işlenmedi) | **24** (değişmedi) | **59** (Stock servisi bağımsız çalışmaya devam etti) |
+| Notification servisi tekrar açılır (`--enabled`), kuyruk saniyeler içinde boşaldı | **0** (tamamen boşaldı) | **29** (5 yeni kayıt eklendi, hiçbiri kaybolmadı) | 59 |
 
 Not: Lambda'nın SQS poller'ı, event source mapping "disabled" durumuna
 geçtikten sonra bile birkaç saniye daha çalışmaya devam edebilir (AWS'nin
@@ -369,14 +365,14 @@ available` değerini bekler. Aynı test, bu projede **Stock Service**
 
 | Adım | StockQueue `Number of messages available` | Stock tablosu P1 adedi | Notifications kayıt sayısı |
 |---|---|---|---|
-| Stock servisi kapatılır (`update-event-source-mapping --no-enabled`), poller'ın tamamen durması için 60 sn beklenir | 0 | 94 | 4 |
-| 5 yeni sipariş gönderilir (`send_orders.py`) | **5** (kuyrukta birikti, işlenmedi) | **94** (değişmedi, stok düşmedi) | **9** (+5 — Notification servisi bağımsız çalışmaya devam etti) |
-| Stock servisi tekrar açılır (`--enabled`), kuyruk ~10 sn içinde boşaldı | **0** (tamamen boşaldı) | **89** (tam 5 adet düştü, kayıpsız) | 9 (değişmedi) |
+| Stock servisi kapatılır (`update-event-source-mapping --no-enabled`), poller'ın tamamen durması için 60+15 sn beklenir | 0 | 59 | 29 |
+| 5 yeni sipariş gönderilir (`send_orders.py`) | **5** (kuyrukta birikti, işlenmedi) | **59** (değişmedi, stok düşmedi) | **34** (+5 — Notification servisi bağımsız çalışmaya devam etti) |
+| Stock servisi tekrar açılır (`--enabled`), kuyruk saniyeler içinde boşaldı | **0** (tamamen boşaldı) | **54** (tam 5 adet düştü, kayıpsız) | 34 (değişmedi) |
 
 Bu sonuç, Stock servisi kapalıyken bile Notification servisinin ondan
 habersiz çalışmaya devam ettiğini (bağımsızlık) ve Stock servisi geri
 geldiğinde bekleyen 5 mesajın da kaybolmadan, tam olarak işlendiğini
-(94 → 89) kanıtlar — Bölüm 6'daki Notification testinin simetriği.
+(59 → 54) kanıtlar — Bölüm 6'daki Notification testinin simetriği.
 
 ## 7. Sonuçlar
 
@@ -409,13 +405,18 @@ geldiğinde bekleyen 5 mesajın da kaybolmadan, tam olarak işlendiğini
   denendiğinde iş yapılabilir. Aynı `orderId` ikinci kez gelirse koşullu
   yazma tüm transaction'ı iptal eder ve yan etki tekrarlanmaz (bkz.
   `src/stock_service/app.py`, `src/notification_service/app.py`).
-  Eski sürümün işlemden önce bıraktığı, tamamlanıp tamamlanmadığı belirsiz
-  idempotency anahtarları varsa bunları deploy öncesi CloudWatch ve DynamoDB
-  kayıtlarıyla uzlaştırın.
-  Önceki deploy sürümünde aynı `orderId` ile iki kez sipariş gönderme
-  denemesi yapıldı. Bu kaynak kodundaki transaction değişikliği henüz AWS'ye
-  yeniden dağıtılıp doğrulanmadı; güncel demo kaydı bu sürüm deploy edildikten
-  sonra yenilenmelidir.
+  `eu-north-1`'deki gerçek deploy'da aynı `orderId` ile iki kez sipariş
+  gönderilerek doğrulanmıştır: stok tam olarak bir kez düştü (-3), tek bir
+  bildirim kaydı oluştu. Ayrıca yetersiz stok durumu (`ConditionCheck`
+  ile) ve servis kapalıyken mesajların kuyrukta beklemesi (Bölüm 6 ve
+  6.1) de bu kod üzerinde canlı doğrulanmıştır.
+  Geliştirme notu: `table.meta.client.transact_write_items` çağrısı,
+  resource katmanının otomatik tip dönüştürmesinden geçer — parametrelere
+  elle `TypeSerializer` uygulamak (örn. `{"N": "2"}` gibi) çifte
+  serileştirmeye yol açar ve DynamoDB'nin `ConditionExpression`
+  değerlendirmesini "Map" tipiyle karşılaşmış gibi reddetmesine (yanıltıcı
+  bir `ValidationException`) neden olur; düz Python değerleri (`int`,
+  `str`) geçirmek yeterlidir.
 - **Sıra garantisi yok:** Standart SQS kuyrukları mesaj sırasını garanti
   etmez. Bu projede sipariş işleme sırası önemli olmadığından (her
   sipariş bağımsız işlenir) bu bir sorun değildir; sıra önemli olsaydı

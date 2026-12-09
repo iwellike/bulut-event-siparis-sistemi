@@ -1,10 +1,10 @@
 # Demo videosu senaryosu (8-10 dakika)
 
 Bu dosya, teslim gereksinimindeki 8-10 dakikalık sesli demo videosu için
-sahne sahne bir akış sunar. Önceki kaynak sürümü (`eu-north-1`, stack:
-`bulut-event-siparis-sistemi`) üzerinde bir kez test edilmiştir. Atomik
-transaction değişiklikleri henüz yeniden deploy edilmedi; videoda güncel
-kodu deploy edip aşağıdaki canlı senaryoları tekrar çalıştırın.
+sahne sahne bir akış sunar. Güncel transaction tabanlı kod, gerçek
+deploy edilmiş sistem (`eu-north-1`, stack: `bulut-event-siparis-sistemi`)
+üzerinde test edilmiştir — buradaki komutlar ve beklenen sonuçlar gerçek
+çalıştırmadan alınmıştır.
 
 ## 0. Hazırlık (video başlamadan önce)
 
