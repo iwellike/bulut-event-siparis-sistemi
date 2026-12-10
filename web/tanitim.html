@@ -942,7 +942,16 @@ async function animatePath(ids, label, run) {
 
 async function animateOrderSubmission(run, orderRequest) {
   await animatePath(['n-client', 'n-apigw', 'n-orderfn'], 'Sipariş API Gateway üzerinden Order Service’e ulaşıyor', run);
-  const result = await orderRequest;
+  // Gerçek API yanıtını beklerken (genelde birkaç yüz ms) düğüm nefes
+  // alır gibi parlasın — aksi halde paket burada donup kalmış gibi görünür.
+  const orderFnNode = document.getElementById('n-orderfn');
+  orderFnNode?.classList.add('pending');
+  let result;
+  try {
+    result = await orderRequest;
+  } finally {
+    orderFnNode?.classList.remove('pending');
+  }
   if (!result.networkError && result.res.ok && run === flowRun) {
     await animatePath(['n-orderfn', 'n-ordersdb', 'n-sns'], 'Sipariş kaydı yazılıp SNS’e yayımlanıyor', run);
   }
