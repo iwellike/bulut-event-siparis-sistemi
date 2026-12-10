@@ -102,9 +102,6 @@
   .flow-tracker.done .flow-orb{background:var(--green); box-shadow:0 0 0 5px rgba(62,207,126,.15), 0 0 18px var(--green);}
   .flow-tracker.error .flow-orb{background:var(--red); box-shadow:0 0 0 5px rgba(255,107,107,.15), 0 0 18px var(--red);}
   #flowStatus{font-size:.84rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-  .flow-packet{position:fixed; z-index:99; width:13px; height:13px; border-radius:50%; pointer-events:none;
-    background:radial-gradient(circle at 35% 30%, #fff4d6 0 12%, var(--orange2) 30%, var(--orange) 72%);
-    box-shadow:0 0 10px 4px rgba(255,153,0,.55), 0 0 24px rgba(255,153,0,.6); transform:translate(-50%,-50%);}
   .node.active{animation:node-arrive .55s cubic-bezier(.2,.8,.2,1);}
   .node.pending{animation:node-pending 1.1s ease-in-out infinite;}
   @keyframes orb-breathe{to{transform:scale(1.2); box-shadow:0 0 0 8px rgba(255,153,0,.08), 0 0 24px var(--orange);}}
@@ -734,7 +731,6 @@ async function sendOrder() {
   log.prepend(entry);
 
   const run = ++flowRun;
-  document.querySelectorAll('.flow-packet').forEach(packet => packet.remove());
   const tracker = document.getElementById('flowTracker');
   tracker.classList.add('visible');
   tracker.classList.remove('done', 'error');
@@ -853,17 +849,10 @@ function isComfortablyInView(el, margin = 70) {
   return r.top >= margin && r.bottom <= (window.innerHeight - margin);
 }
 
-function nodeCenter(id) {
-  const el = document.getElementById(id);
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-}
-
-// Paket, verilen düğüm listesi boyunca TEK bir sürekli yol olarak akar:
-// tüm yolun başında bir hızlanma, sonunda bir yavaşlama vardır — ama ara
-// düğümlerde durup yeniden hızlanmaz. Önceki sürümde her bacak kendi
-// başına hızlanıp duruyordu, bu da "dur-kalk" hissi veriyordu.
+// İlerleme, hareketli bir nokta yerine düğümlerin sırayla parlamasıyla
+// (bir "parlama dalgası") gösterilir — hareketli bir noktayı piksel
+// piksel takip etmeye çalışmak hıza/ekran boyutuna göre ya çok hızlı ya
+// da sarsıntılı görünüyordu; parlama dalgası her zaman aynı, sakin hızda akar.
 async function animatePath(ids, label, run) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const tracker = document.getElementById('flowTracker');
@@ -871,77 +860,21 @@ async function animatePath(ids, label, run) {
   status.textContent = label;
   tracker.classList.add('visible');
 
-  if (reducedMotion) {
-    ids.forEach(id => pulse(id));
-    return;
-  }
-
   const firstEl = document.getElementById(ids[0]);
   const lastEl = document.getElementById(ids[ids.length - 1]);
-  // Yol hazırlanırken (olası kaydırma dahil) başlangıç düğümü nefes alsın —
-  // aksi halde etiket değişip paket henüz oluşmadan önce kısa bir "ölü" an olur.
-  firstEl?.classList.add('pending');
-  if (firstEl && lastEl && (!isComfortablyInView(firstEl) || !isComfortablyInView(lastEl))) {
+  if (!reducedMotion && firstEl && lastEl && (!isComfortablyInView(firstEl) || !isComfortablyInView(lastEl))) {
+    firstEl.classList.add('pending');
     lastEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-    await new Promise(resolve => setTimeout(resolve, 420));
+    await new Promise(resolve => setTimeout(resolve, 350));
+    firstEl.classList.remove('pending');
   }
 
-  const points = ids.map(nodeCenter);
-  if (points.some(p => !p)) { firstEl?.classList.remove('pending'); return; }
-
-  const segLens = [];
-  let total = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const len = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
-    segLens.push(len);
-    total += len;
+  const stepDelay = reducedMotion ? 0 : 260;
+  for (let i = 0; i < ids.length; i++) {
+    if (run !== flowRun) return;
+    pulse(ids[i], 650);
+    if (i < ids.length - 1) await new Promise(resolve => setTimeout(resolve, stepDelay));
   }
-  if (total === 0) { firstEl?.classList.remove('pending'); ids.forEach(id => pulse(id)); return; }
-
-  const cumulative = [0];
-  segLens.forEach(len => cumulative.push(cumulative[cumulative.length - 1] + len));
-
-  const packet = document.createElement('span');
-  packet.className = 'flow-packet';
-  document.body.append(packet);
-  firstEl?.classList.remove('pending');
-
-  const duration = Math.max(650, Math.min(2200, total * 1.8));
-  const start = performance.now();
-  const pulsed = new Set([ids[0]]);
-  pulse(ids[0]);
-
-  await new Promise(resolve => {
-    function frame(now) {
-      if (run !== flowRun) { packet.remove(); resolve(); return; }
-      const t = Math.min((now - start) / duration, 1);
-      const eased = t * t * (3 - 2 * t); // smoothstep: tek hızlanma + tek yavaşlama, bütün yol boyunca
-      const dist = eased * total;
-
-      let segIndex = 0;
-      while (segIndex < segLens.length - 1 && dist > cumulative[segIndex + 1]) segIndex++;
-      const segLen = segLens[segIndex] || 1;
-      const segT = Math.min((dist - cumulative[segIndex]) / segLen, 1);
-      const a = points[segIndex], b = points[segIndex + 1];
-      packet.style.left = `${a.x + (b.x - a.x) * segT}px`;
-      packet.style.top = `${a.y + (b.y - a.y) * segT}px`;
-
-      const passedIndex = segIndex + (segT > 0.5 ? 1 : 0);
-      if (!pulsed.has(ids[passedIndex])) {
-        pulsed.add(ids[passedIndex]);
-        pulse(ids[passedIndex]);
-      }
-
-      if (t < 1) {
-        requestAnimationFrame(frame);
-      } else {
-        ids.forEach(id => { if (!pulsed.has(id)) pulse(id); });
-        packet.remove();
-        resolve();
-      }
-    }
-    requestAnimationFrame(frame);
-  });
 }
 
 async function animateOrderSubmission(run, orderRequest) {
