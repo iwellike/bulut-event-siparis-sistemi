@@ -848,79 +848,99 @@ function isComfortablyInView(el, margin = 70) {
   return r.top >= margin && r.bottom <= (window.innerHeight - margin);
 }
 
-async function animateLeg(packet, fromId, toId, label) {
-  const from = document.getElementById(fromId);
-  const to = document.getElementById(toId);
+function nodeCenter(id) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+// Paket, verilen düğüm listesi boyunca TEK bir sürekli yol olarak akar:
+// tüm yolun başında bir hızlanma, sonunda bir yavaşlama vardır — ama ara
+// düğümlerde durup yeniden hızlanmaz. Önceki sürümde her bacak kendi
+// başına hızlanıp duruyordu, bu da "dur-kalk" hissi veriyordu.
+async function animatePath(ids, label, run) {
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const tracker = document.getElementById('flowTracker');
   const status = document.getElementById('flowStatus');
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   status.textContent = label;
   tracker.classList.add('visible');
-  pulse(fromId);
-  pulse(toId);
-  if (!from || !to || reducedMotion) return Promise.resolve();
 
-  // Sadece hedef ekran dışındaysa kaydır — her adımda zorla kaydırmak
-  // akışı kesintiye uğratıp sarsıntılı/takılan bir his veriyordu.
-  if (!isComfortablyInView(to) || !isComfortablyInView(from)) {
-    to.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  if (reducedMotion) {
+    ids.forEach(id => pulse(id));
+    return;
+  }
+
+  const firstEl = document.getElementById(ids[0]);
+  const lastEl = document.getElementById(ids[ids.length - 1]);
+  if (firstEl && lastEl && (!isComfortablyInView(firstEl) || !isComfortablyInView(lastEl))) {
+    lastEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
     await new Promise(resolve => setTimeout(resolve, 420));
   }
 
-  const duration = 480;
+  const points = ids.map(nodeCenter);
+  if (points.some(p => !p)) return;
+
+  const segLens = [];
+  let total = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const len = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+    segLens.push(len);
+    total += len;
+  }
+  if (total === 0) { ids.forEach(id => pulse(id)); return; }
+
+  const cumulative = [0];
+  segLens.forEach(len => cumulative.push(cumulative[cumulative.length - 1] + len));
+
+  const packet = document.createElement('span');
+  packet.className = 'flow-packet';
+  document.body.append(packet);
+
+  const duration = Math.max(650, Math.min(2200, total * 1.8));
   const start = performance.now();
-  return new Promise(resolve => {
+  const pulsed = new Set([ids[0]]);
+  pulse(ids[0]);
+
+  await new Promise(resolve => {
     function frame(now) {
-      const progress = Math.min((now - start) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const a = from.getBoundingClientRect();
-      const b = to.getBoundingClientRect();
-      packet.style.left = `${a.left + a.width / 2 + (b.left + b.width / 2 - a.left - a.width / 2) * eased}px`;
-      packet.style.top = `${a.top + a.height / 2 + (b.top + b.height / 2 - a.top - a.height / 2) * eased}px`;
-      if (progress < 1) requestAnimationFrame(frame);
-      else resolve();
+      if (run !== flowRun) { packet.remove(); resolve(); return; }
+      const t = Math.min((now - start) / duration, 1);
+      const eased = t * t * (3 - 2 * t); // smoothstep: tek hızlanma + tek yavaşlama, bütün yol boyunca
+      const dist = eased * total;
+
+      let segIndex = 0;
+      while (segIndex < segLens.length - 1 && dist > cumulative[segIndex + 1]) segIndex++;
+      const segLen = segLens[segIndex] || 1;
+      const segT = Math.min((dist - cumulative[segIndex]) / segLen, 1);
+      const a = points[segIndex], b = points[segIndex + 1];
+      packet.style.left = `${a.x + (b.x - a.x) * segT}px`;
+      packet.style.top = `${a.y + (b.y - a.y) * segT}px`;
+
+      const passedIndex = segIndex + (segT > 0.5 ? 1 : 0);
+      if (!pulsed.has(ids[passedIndex])) {
+        pulsed.add(ids[passedIndex]);
+        pulse(ids[passedIndex]);
+      }
+
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        ids.forEach(id => { if (!pulsed.has(id)) pulse(id); });
+        packet.remove();
+        resolve();
+      }
     }
     requestAnimationFrame(frame);
   });
 }
 
-async function animateBranch(ids, label, run) {
-  const packet = document.createElement('span');
-  packet.className = 'flow-packet';
-  document.body.append(packet);
-  for (let i = 0; i < ids.length - 1 && run === flowRun; i++) {
-    await animateLeg(packet, ids[i], ids[i + 1], label);
-  }
-  packet.remove();
-}
-
 async function animateOrderSubmission(run, orderRequest) {
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const clientNode = document.getElementById('n-client');
-  if (!reducedMotion && !isComfortablyInView(clientNode)) {
-    clientNode.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-    await new Promise(resolve => setTimeout(resolve, 420));
-  }
-  const trunkPacket = document.createElement('span');
-  trunkPacket.className = 'flow-packet';
-  document.body.append(trunkPacket);
-  const requestPath = [
-    ['n-client', 'n-apigw', 'İstek API Gateway’e ulaşıyor'],
-    ['n-apigw', 'n-orderfn', 'Order Service siparişi alıyor'],
-  ];
-  for (const [from, to, label] of requestPath) {
-    if (run !== flowRun) break;
-    await animateLeg(trunkPacket, from, to, label);
-  }
+  await animatePath(['n-client', 'n-apigw', 'n-orderfn'], 'Sipariş API Gateway üzerinden Order Service’e ulaşıyor', run);
   const result = await orderRequest;
   if (!result.networkError && result.res.ok && run === flowRun) {
-    const acceptedPath = [
-    ['n-orderfn', 'n-ordersdb', 'Sipariş kaydı yazılıyor'],
-    ['n-ordersdb', 'n-sns', 'Olay SNS’e yayımlanıyor'],
-    ];
-    for (const [from, to, label] of acceptedPath) await animateLeg(trunkPacket, from, to, label);
+    await animatePath(['n-orderfn', 'n-ordersdb', 'n-sns'], 'Sipariş kaydı yazılıp SNS’e yayımlanıyor', run);
   }
-  trunkPacket.remove();
   return result;
 }
 
@@ -951,11 +971,11 @@ async function followOrder(order, payload, stockBefore, run) {
         const label = orderStatus.stock === 'INSUFFICIENT_STOCK'
           ? 'Stok yetersiz · sipariş güvenle reddedildi'
           : 'Stok transaction ile düşürüldü';
-        await animateBranch(['n-sns', 'n-stockq', 'n-stockfn', 'n-stockdb'], label, run);
+        await animatePath(['n-sns', 'n-stockq', 'n-stockfn', 'n-stockdb'], label, run);
         stockAnimated = true;
       }
       if (notificationDone && !notificationAnimated) {
-        await animateBranch(['n-sns', 'n-notifq', 'n-notiffn', 'n-notifdb'], 'Bildirim kaydı oluşturuldu', run);
+        await animatePath(['n-sns', 'n-notifq', 'n-notiffn', 'n-notifdb'], 'Bildirim kaydı oluşturuldu', run);
         notificationAnimated = true;
       }
       if (run !== flowRun) return;
