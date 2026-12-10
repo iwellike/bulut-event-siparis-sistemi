@@ -878,13 +878,16 @@ async function animatePath(ids, label, run) {
 
   const firstEl = document.getElementById(ids[0]);
   const lastEl = document.getElementById(ids[ids.length - 1]);
+  // Yol hazırlanırken (olası kaydırma dahil) başlangıç düğümü nefes alsın —
+  // aksi halde etiket değişip paket henüz oluşmadan önce kısa bir "ölü" an olur.
+  firstEl?.classList.add('pending');
   if (firstEl && lastEl && (!isComfortablyInView(firstEl) || !isComfortablyInView(lastEl))) {
     lastEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
     await new Promise(resolve => setTimeout(resolve, 420));
   }
 
   const points = ids.map(nodeCenter);
-  if (points.some(p => !p)) return;
+  if (points.some(p => !p)) { firstEl?.classList.remove('pending'); return; }
 
   const segLens = [];
   let total = 0;
@@ -893,7 +896,7 @@ async function animatePath(ids, label, run) {
     segLens.push(len);
     total += len;
   }
-  if (total === 0) { ids.forEach(id => pulse(id)); return; }
+  if (total === 0) { firstEl?.classList.remove('pending'); ids.forEach(id => pulse(id)); return; }
 
   const cumulative = [0];
   segLens.forEach(len => cumulative.push(cumulative[cumulative.length - 1] + len));
@@ -901,6 +904,7 @@ async function animatePath(ids, label, run) {
   const packet = document.createElement('span');
   packet.className = 'flow-packet';
   document.body.append(packet);
+  firstEl?.classList.remove('pending');
 
   const duration = Math.max(650, Math.min(2200, total * 1.8));
   const start = performance.now();
