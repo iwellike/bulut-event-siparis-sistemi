@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Olay Tabanlı Sipariş Sistemi — Proje Raporu</title>
+<style>
+  @page { size: A4; margin: 2.2cm 2cm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Calibri, Arial, sans-serif; color: #1a1a1a;
+    line-height: 1.5; font-size: 11pt; max-width: 800px; margin: 0 auto; padding: 24px;
+  }
+  h1 { font-size: 20pt; margin: 0 0 4px; }
+  h2 { font-size: 14pt; margin: 28px 0 10px; border-bottom: 2px solid #ff9900; padding-bottom: 4px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; page-break-after: avoid; }
+  p, li { font-size: 10.5pt; }
+  .cover { text-align: center; padding: 60px 0 40px; border-bottom: 1px solid #ccc; margin-bottom: 20px; }
+  .cover .kicker { color: #ff9900; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 9pt; }
+  .cover h1 { margin-top: 10px; }
+  .cover .meta { margin-top: 18px; font-size: 10pt; color: #555; }
+  .cover .meta div { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 9.5pt; }
+  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f3f3f3; font-weight: 700; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 9pt; font-weight: 700; }
+  .pill.ok { background: #e3f6ea; color: #1a7a3f; }
+  .section { page-break-before: always; }
+  .section:first-of-type { page-break-before: auto; }
+  .diagram { border: 1px solid #ccc; border-radius: 8px; padding: 18px; background: #fafafa; margin: 14px 0; }
+  .flow-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .node { border: 1.5px solid #999; border-radius: 8px; padding: 8px 10px; text-align: center; font-size: 9pt; background: #fff; min-width: 90px; }
+  .node .t { font-weight: 700; }
+  .node .s { color: #666; font-size: 8pt; }
+  .node.svc { border-color: #ff9900; }
+  .node.db { border-color: #5aa9ff; }
+  .node.msg { border-color: #3ecf7e; }
+  .arrow { color: #888; font-size: 13pt; }
+  .fanout { display: flex; justify-content: center; gap: 50px; margin-top: 10px; flex-wrap: wrap; }
+  .branch { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .note-red { color: #c0392b; font-size: 8pt; }
+  .note-green { color: #1a7a3f; font-size: 8pt; }
+  .screenshot { width: 100%; border: 1px solid #ccc; border-radius: 6px; margin: 8px 0 4px; }
+  .caption { font-size: 9pt; color: #555; margin-bottom: 14px; }
+  .callout { background: #fff8ec; border-left: 4px solid #ff9900; padding: 10px 14px; font-size: 10pt; margin: 12px 0; }
+  .toc ol { font-size: 10.5pt; }
+  code { font-family: Consolas, monospace; background: #f1f1f1; padding: 1px 5px; border-radius: 3px; font-size: 9.5pt; }
+  .print-hint { background: #eef6ff; border: 1px solid #b6d6ff; padding: 10px 14px; border-radius: 6px; font-size: 9.5pt; margin-bottom: 20px; }
+  @media print { .print-hint { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="print-hint">
+  <b>PDF'e çevirmek için:</b> Bu sayfayı Chrome'da aç → <code>Ctrl+P</code> → Hedef: "PDF olarak kaydet" → Kaydet.
+  Ekran görüntülerinin görünmesi için <code>docs/screenshots/</code> klasörüne 6 dosyanın kaydedilmiş olması gerekir.
+</div>
+
+<div class="cover">
+  <div class="kicker">Bulut Bilişim — Proje 15</div>
+  <h1>Olay Tabanlı Sipariş Sistemi</h1>
+  <p>Sipariş, stok ve bildirim servislerinin SNS (fan-out) + SQS üzerinden<br>asenkron haberleştiği bir AWS Serverless sistemi</p>
+  <div class="meta">
+    <div><b>Öğrenci:</b> Melike TIKIR</div>
+    <div><b>Deploy bölgesi:</b> eu-north-1 &nbsp;·&nbsp; <b>Hesap:</b> 608853812132</div>
+    <div><b>GitHub:</b> github.com/iwellike/bulut-event-siparis-sistemi</div>
+    <div><b>Canlı sunum sayfası:</b> iwellike.github.io/bulut-event-siparis-sistemi/web/tanitim.html</div>
+    <div><b>Tarih:</b> Aralık 2026</div>
+  </div>
+</div>
+
+<div class="toc">
+<h2>İçindekiler</h2>
+<ol>
+  <li>Amaç ve Problem Tanımı</li>
+  <li>Mimari</li>
+  <li>Kullanılan Bulut Servisleri</li>
+  <li>Güvenlik</li>
+  <li>Test Sonuçları</li>
+  <li>Maliyet Analizi</li>
+  <li>Kısıtlar ve Öğrenilenler</li>
+  <li>Ekler: AWS Konsolu Ekran Görüntüleri</li>
+  <li>Yapay Zeka Kullanım Beyanı</li>
+</ol>
+</div>
+
+<div class="section">
+<h2>1. Amaç ve Problem Tanımı</h2>
+<p>Klasik bir e-ticaret sisteminde sipariş, stok ve bildirim servisleri birbirine
+doğrudan (senkron, HTTP ile) bağlıysa, bu servislerden biri çöktüğünde ya da
+yavaşladığında zincirin tamamı etkilenir ve istekler kaybolabilir. Bu projenin
+amacı, bu üç servisi birbirinden <b>bağımsız</b> hale getirmek ve aralarındaki
+haberleşmeyi bir <b>mesaj kuyruğu</b> üzerinden <b>asenkron</b> olarak
+yürütmektir.</p>
+<p>Hedeflenen kazanımlar:</p>
+<ul>
+  <li>Servisler birbirini doğrudan çağırmaz, sadece olay üretir/tüketir (zamansal bağımsızlık).</li>
+  <li>Bir servis geçici olarak devre dışı kalsa bile (bakım, hata, deploy), üretilen mesajlar kuyrukta bekler — <b>mesaj kaybı olmaz</b>.</li>
+  <li>Servisler birbirinden bağımsız ölçeklenir ve dağıtılır.</li>
+  <li>Yeni bir tüketici eklemek, var olan servislere dokunmadan sadece SNS topic'ine yeni bir SQS aboneliği eklemekle mümkündür (açık/kapalı prensip).</li>
+</ul>
+<p>Proje, dersin 15. konusunda tanımlanan tüm gereksinimleri karşılar: SNS
+fan-out + 2x SQS üzerinden haberleşme, AWS Lambda (4 fonksiyon), bir servis
+kapalıyken mesajların kaybolmadığını gösteren gerçek deploy testi, GitHub
+deposu + README, mimari diyagramı, bütçe uyarısı.</p>
+</div>
+
+<div class="section">
+<h2>2. Mimari</h2>
+<p>Tek bir <code>POST /orders</code> isteği, SNS fan-out ile iki bağımsız
+servisi (Stock, Notification) aynı anda tetikler. Her iki servis de kendi
+kuyruğundan, birbirinden habersiz okur.</p>
+
+<div class="diagram">
+  <div class="flow-row">
+    <div class="node"><div class="t">İstemci</div><div class="s">test scripti / web</div></div>
+    <div class="arrow">&rarr;</div>
+    <div class="node svc"><div class="t">API Gateway</div><div class="s">POST /orders</div></div>
+    <div class="arrow">&rarr;</div>
+    <div class="node svc"><div class="t">Order Service</div><div class="s">Lambda</div></div>
+    <div class="arrow">&rarr;</div>
+    <div class="node db"><div class="t">Orders</div><div class="s">DynamoDB</div></div>
+  </div>
+  <div class="flow-row" style="margin-bottom:4px;">
+    <div class="arrow">&darr; publish</div>
+  </div>
+  <div class="flow-row">
+    <div class="node msg"><div class="t">OrderEvents</div><div class="s">SNS Topic (fan-out)</div></div>
+  </div>
+  <div class="fanout">
+    <div class="branch">
+      <div class="node msg"><div class="t">StockQueue</div><div class="s">SQS</div></div>
+      <div class="arrow">&darr;</div>
+      <div class="node svc"><div class="t">Stock Service</div><div class="s">Lambda</div></div>
+      <div class="note-green">&#10003; Transaction: stok + idempotency</div>
+      <div class="arrow">&darr;</div>
+      <div class="node db"><div class="t">Stock</div><div class="s">DynamoDB</div></div>
+      <div class="note-red">3 başarısız deneme &rarr; StockDLQ</div>
+    </div>
+    <div class="branch">
+      <div class="node msg"><div class="t">NotificationQueue</div><div class="s">SQS</div></div>
+      <div class="arrow">&darr;</div>
+      <div class="node svc"><div class="t">Notification Service</div><div class="s">Lambda</div></div>
+      <div class="note-green">&#10003; Transaction: kayıt + idempotency</div>
+      <div class="arrow">&darr;</div>
+      <div class="node db"><div class="t">Notifications</div><div class="s">DynamoDB</div></div>
+      <div class="note-red">3 başarısız deneme &rarr; NotificationDLQ</div>
+    </div>
+  </div>
+  <div class="flow-row" style="margin-top:16px;">
+    <div class="node" style="border-color:#c0392b;"><div class="t">DLQ'lar</div><div class="s">kalıcı hata</div></div>
+    <div class="arrow">+</div>
+    <div class="node" style="border-color:#c0392b;"><div class="t">Kuyruk derinliği</div><div class="s">&ge;5 msg / 3 dk</div></div>
+    <div class="arrow">&rarr;</div>
+    <div class="node msg"><div class="t">CloudWatch Alarmlar</div><div class="s">4 alarm</div></div>
+    <div class="arrow">&rarr;</div>
+    <div class="node svc"><div class="t">OpsAlerts</div><div class="s">SNS &rarr; e-posta</div></div>
+  </div>
+</div>
+
+<h3>Akış adım adım</h3>
+<ol>
+  <li>İstemci <code>POST /orders</code> ile <code>{productId, quantity, customer}</code> gönderir.</li>
+  <li>Order Service, siparişi <code>Orders</code> tablosuna <code>CREATED</code> durumuyla yazar, aynı nesneyi <code>OrderEvents</code> SNS topic'ine yayınlar, istemciye <code>201</code> döner.</li>
+  <li>SNS, mesajı eş zamanlı olarak hem StockQueue hem NotificationQueue'ya birer kopya halinde iletir.</li>
+  <li>Stock Service kendi kuyruğundan okur; stok düşümünü ve <code>orderId</code> idempotency kaydını <b>tek DynamoDB transaction'ında</b> yapar.</li>
+  <li>Notification Service, Stock'tan tamamen habersiz, aynı şekilde bildirim kaydı ve idempotency kaydını tek transaction'da yazar.</li>
+  <li>Adım 4 ve 5 birbirini beklemez — biri durdurulsa diğeri etkilenmez (bkz. Bölüm 5, Test Sonuçları).</li>
+</ol>
+
+<h3>Neden SNS + SQS birlikte (fan-out)?</h3>
+<p>Sipariş olayının iki farklı servis tarafından <b>bağımsız</b> olarak işlenmesi
+gerekiyor. Tek bir SQS kuyruğu kullanılsaydı mesaj sadece <b>bir</b> tüketici
+tarafından alınabilirdi. SNS, gelen olayı her aboneye (her kuyruğa) birer
+kopya olarak dağıtır.</p>
+</div>
+
+<div class="section">
+<h2>3. Kullanılan Bulut Servisleri</h2>
+<table>
+<tr><th>Servis</th><th>Görev</th></tr>
+<tr><td>AWS SAM</td><td>Infrastructure as Code — tüm kaynaklar <code>template.yaml</code> ile tanımlı</td></tr>
+<tr><td>API Gateway</td><td><code>POST /orders</code> ve salt okunur <code>GET</code> uç noktaları</td></tr>
+<tr><td>AWS Lambda (Python 3.12)</td><td>4 fonksiyon: Order, Stock, Notification, View Service</td></tr>
+<tr><td>Amazon SNS</td><td>Sipariş olayının fan-out ile dağıtımı + operasyonel alarm e-postaları</td></tr>
+<tr><td>Amazon SQS</td><td>2 ana kuyruk + 2 Dead Letter Queue</td></tr>
+<tr><td>Amazon DynamoDB (on-demand)</td><td>4 tablo: Orders, Stock, Notifications, ProcessedOrders (idempotency)</td></tr>
+<tr><td>Amazon CloudWatch</td><td>4 alarm: 2x DLQ, 2x kuyruk birikimi</td></tr>
+<tr><td>AWS Budgets</td><td>Aylık $1 bütçe uyarısı</td></tr>
+</table>
+</div>
+
+<div class="section">
+<h2>4. Güvenlik</h2>
+<p>IAM izinleri, en az yetki (least privilege) prensibiyle tanımlanmıştır:</p>
+<table>
+<tr><th>Fonksiyon</th><th>İzin</th><th>Kapsam</th></tr>
+<tr><td>Order Service</td><td>DynamoDBCrudPolicy + SNSPublishMessagePolicy</td><td>sadece OrdersTable, sadece OrderEventsTopic Publish</td></tr>
+<tr><td>Stock Service</td><td>dynamodb:TransactWriteItems vb.</td><td>sadece StockTable + ProcessedOrdersTable</td></tr>
+<tr><td>Notification Service</td><td>dynamodb:TransactWriteItems vb.</td><td>sadece NotificationsTable + ProcessedOrdersTable</td></tr>
+<tr><td>View Service</td><td>DynamoDBReadPolicy ×4</td><td><b>yazma izni yok</b>, sadece okuma</td></tr>
+</table>
+<p>Stock ve Notification servisleri SNS'i veya birbirinin tablosunu göremez.
+API Gateway, herkese açık <code>POST /orders</code> ve salt okunur
+<code>GET</code> uç noktaları dışında bir şey sunmaz; kimlik doğrulama bu
+projenin kapsamı dışındadır.</p>
+</div>
+
+<div class="section">
+<h2>5. Test Sonuçları</h2>
+
+<h3>5.1. "Mesaj kaybolmaz" testi — Notification Service kapalıyken</h3>
+<p><code>eu-north-1</code>'de gerçek deploy üzerinde, güncel transaction tabanlı kod ile çalıştırıldı:</p>
+<table>
+<tr><th>Adım</th><th>NotificationQueue</th><th>Notifications kayıt</th><th>Stock P1 adedi</th></tr>
+<tr><td>Notification servisi kapatıldı</td><td>0</td><td>24</td><td>64</td></tr>
+<tr><td>5 sipariş gönderildi</td><td><b>5</b> (birikti)</td><td>24 (değişmedi)</td><td><b>59</b> (bağımsız çalıştı)</td></tr>
+<tr><td>Servis tekrar açıldı</td><td><b>0</b> (boşaldı)</td><td><b>29</b> (+5, kayıpsız)</td><td>59</td></tr>
+</table>
+<div class="callout">Sonuç: mesajlar servis kapalıyken silinmedi, kuyrukta bekledi, servis geri geldiğinde tam ve kayıpsız işlendi.</div>
+
+<h3>5.2. Aynı test — Stock Service kapalıyken (ders rehberinin orijinal senaryosu)</h3>
+<table>
+<tr><th>Adım</th><th>StockQueue</th><th>Stock P1 adedi</th><th>Notifications kayıt</th></tr>
+<tr><td>Stock servisi kapatıldı</td><td>0</td><td>59</td><td>29</td></tr>
+<tr><td>5 sipariş gönderildi</td><td><b>5</b> (birikti)</td><td>59 (değişmedi)</td><td><b>34</b> (bağımsız çalıştı)</td></tr>
+<tr><td>Servis tekrar açıldı</td><td><b>0</b> (boşaldı)</td><td><b>54</b> (-5, kayıpsız)</td><td>34</td></tr>
+</table>
+<div class="callout">Sonuç: iki servis de birbirinden habersiz, bağımsız çalışıyor — hangisi durursa dursun diğeri etkilenmiyor.</div>
+
+<h3>5.3. Idempotency testi — aynı mesaj iki kez gelirse</h3>
+<p>Aynı <code>orderId</code> ile 2 kez sipariş gönderilerek doğrulandı:</p>
+<table>
+<tr><th>Ölçüm</th><th>Sonuç</th></tr>
+<tr><td>Gönderilen istek</td><td>2 (aynı orderId)</td></tr>
+<tr><td>Stok düşüşü</td><td>67 &rarr; 64 (tek sefer, -3 — iki kez değil)</td></tr>
+<tr><td>Bildirim kaydı</td><td>1 (iki değil)</td></tr>
+</table>
+<p>Bu, Stock ve Notification servislerinin <code>ProcessedOrdersTable</code>
+üzerinden <code>orderId</code> bazlı, gerçek işle aynı transaction'da yazılan
+bir idempotency kontrolü sayesinde mümkün oldu.</p>
+</div>
+
+<div class="section">
+<h2>6. Maliyet Analizi</h2>
+<p>Tüm kaynaklar <b>talep üzerine ödeme (pay-per-request)</b> modelindedir;
+sabit/saatlik ücretli bir kaynak (RDS, her zaman açık EC2, provisioned
+DynamoDB vb.) kullanılmamıştır.</p>
+<table>
+<tr><th>Servis</th><th>Fiyatlandırma modeli</th><th>Free Tier (aylık)</th></tr>
+<tr><td>Lambda</td><td>çağrı + süre başına</td><td>1M çağrı + 400.000 GB-sn</td></tr>
+<tr><td>API Gateway</td><td>istek başına</td><td>1M istek (ilk 12 ay)</td></tr>
+<tr><td>SNS</td><td>yayın başına</td><td>1M yayın</td></tr>
+<tr><td>SQS</td><td>istek başına</td><td>1M istek</td></tr>
+<tr><td>DynamoDB (on-demand)</td><td>okuma/yazma birimi başına</td><td>25 GB + sınırlı R/W (her zaman ücretsiz)</td></tr>
+</table>
+<p><b>Gerçek harcama (ekran görüntüsü için bkz. Bölüm 8):</b> ödenecek bakiye
+$0.00; bu ayki proje harcaması $0.02. Ek güvence olarak $1.00/ay AWS Budget
+uyarısı kurulu (eşik aşımında e-posta).</p>
+</div>
+
+<div class="section">
+<h2>7. Kısıtlar ve Öğrenilenler</h2>
+<ul>
+  <li><b>At-least-once teslimat &rarr; atomik idempotency:</b> SQS bir mesajı birden fazla teslim edebilir. Stok/bildirim yazımı ile idempotency kaydı aynı DynamoDB transaction'ında yapılarak bu risk ortadan kaldırıldı.</li>
+  <li><b>Sıra garantisi yok:</b> Standart SQS mesaj sırasını garanti etmez; bu projede sipariş işleme sırası önemli olmadığı için sorun değil.</li>
+  <li><b>Gözlemlenebilirlik:</b> DLQ + CloudWatch Alarm + SNS e-posta uyarısı ile kuyrukta sessizce biriken hatalar fark edilebilir hale getirildi.</li>
+  <li><b>SNS e-posta aboneliği manuel onay ister:</b> IaC ile tam otomatikleştirilemeyen, insan onayı gerektiren tek adım.</li>
+</ul>
+</div>
+
+<div class="section">
+<h2>8. Ekler: AWS Konsolu Ekran Görüntüleri</h2>
+<p>Aşağıdaki ekran görüntüleri, <code>eu-north-1</code> bölgesinde gerçekten
+deploy edilmiş sistemden alınmıştır.</p>
+
+<h3>DynamoDB — 4 tablo, hepsi Active</h3>
+<img class="screenshot" src="screenshots/01-dynamodb-tables.png" alt="DynamoDB tabloları">
+<div class="caption">Orders, Stock, Notifications, ProcessedOrders — hepsi aktif durumda.</div>
+
+<h3>CloudWatch — 4 alarm, hepsi OK</h3>
+<img class="screenshot" src="screenshots/02-cloudwatch-alarms.png" alt="CloudWatch alarmları">
+<div class="caption">StockDLQAlarm, NotificationDLQAlarm, StockQueueBacklogAlarm, NotificationQueueBacklogAlarm.</div>
+
+<h3>SQS — 4 kuyruk, sağlıklı</h3>
+<img class="screenshot" src="screenshots/03-sqs-queues.png" alt="SQS kuyrukları">
+<div class="caption">StockQueue, NotificationQueue ve iki DLQ — boş/sağlıklı durumda.</div>
+
+<h3>Lambda — 4 fonksiyon</h3>
+<img class="screenshot" src="screenshots/04-lambda-functions.png" alt="Lambda fonksiyonları">
+<div class="caption">Order, Stock, Notification, View Service — Python 3.12.</div>
+
+<h3>Faturalama özeti</h3>
+<img class="screenshot" src="screenshots/05-billing-overview.png" alt="Faturalama özeti">
+<div class="caption">Ödenecek tutar $0.00; proje bu ay $0.02 harcadı.</div>
+
+<h3>Bütçe durumu</h3>
+<img class="screenshot" src="screenshots/06-budget.png" alt="Bütçe durumu">
+<div class="caption">$1.00/ay limit, $0.00 kullanılmış, durum TAMAM.</div>
+</div>
+
+<div class="section">
+<h2>9. Yapay Zeka Kullanım Beyanı</h2>
+<p>Bu projenin geliştirilmesinde Anthropic'in Claude (Claude Code) yapay
+zeka asistanından önemli ölçüde yararlanılmıştır. Şeffaflık için kullanım
+kapsamı aşağıda belirtilmiştir:</p>
+<ul>
+  <li><b>Mimari kararlar:</b> SNS fan-out + SQS, DLQ, CloudWatch alarm, en az yetki IAM yapısı dersin gereksinimleri doğrultusunda öğrenci tarafından yönlendirildi; Claude bu kararların AWS SAM şablonuna ve Lambda koduna dökülmesinde kullanıldı.</li>
+  <li><b>Kod yazımı:</b> <code>template.yaml</code>, üç servis Lambda'sı, salt okunur View Service, birim testler ve DynamoDB transaction tabanlı idempotency mantığı büyük ölçüde Claude ile birlikte yazıldı.</li>
+  <li><b>Hata ayıklama:</b> Idempotency kodundaki bir çifte serileştirme hatası Claude tarafından CloudWatch logları ve canlı AWS testleri incelenerek teşhis edilip düzeltildi.</li>
+  <li><b>Test ve doğrulama:</b> Bölüm 5'teki senaryolar gerçek AWS deploy'u üzerinde Claude tarafından çalıştırıldı; sonuçlar öğrenci tarafından gözden geçirildi.</li>
+  <li><b>Sunum materyali ve rapor:</b> <code>web/tanitim.html</code> ve bu raporun büyük kısmı Claude ile birlikte hazırlandı.</li>
+</ul>
+<p>Öğrenci olarak projenin mimarisini, her bileşenin neden seçildiğini ve
+olası arıza senaryolarını açıklayabilecek düzeyde anladığımı beyan ederim
+(bkz. <code>docs/gorusme_hazirlik.md</code>).</p>
+</div>
+
+</body>
+</html>

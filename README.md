@@ -25,6 +25,8 @@ Demo videosu: `TODO: link buraya eklenecek` (çekim senaryosu: [docs/demo_video_
 8. [Kısıtlar ve Öğrenilenler](#8-kısıtlar-ve-öğrenilenler)
 9. [Proje Yapısı](#9-proje-yapısı)
 10. [Olası Geliştirmeler](#10-olası-geliştirmeler)
+11. [Ekler: AWS Konsolu Ekran Görüntüleri ve Maliyet Özeti](#11-ekler-aws-konsolu-ekran-görüntüleri-ve-maliyet-özeti)
+12. [Yapay Zeka Kullanım Beyanı](#yapay-zeka-kullanım-beyanı)
 
 ---
 
@@ -475,8 +477,80 @@ Testleri çalıştırmak için: `python tests/test_order_service.py`,
 - DLQ'ya düşen mesajların otomatik yeniden işlenmesi için bir
   "redrive" Lambda'sı (şu an manuel inceleme + `aws sqs start-message-move-task` gerekiyor).
 
+## 11. Ekler: AWS Konsolu Ekran Görüntüleri ve Maliyet Özeti
+
+Aşağıdaki ekran görüntüleri, `eu-north-1` bölgesinde gerçekten deploy edilmiş
+sistemden, bu raporun hazırlandığı tarihte (Aralık 2026) alınmıştır.
+
+**DynamoDB — 4 tablo (Orders, Stock, Notifications, ProcessedOrders), hepsi Active**
+
+![DynamoDB tabloları](screenshots/01-dynamodb-tables.png)
+
+**CloudWatch — 4 alarm, hepsi OK durumunda**
+
+![CloudWatch alarmları](screenshots/02-cloudwatch-alarms.png)
+
+**SQS — 4 kuyruk (StockQueue, NotificationQueue + DLQ'ları), boş/sağlıklı**
+
+![SQS kuyrukları](screenshots/03-sqs-queues.png)
+
+**Lambda — 4 fonksiyon (Order, Stock, Notification, View Service), Python 3.12**
+
+![Lambda fonksiyonları](screenshots/04-lambda-functions.png)
+
+**Faturalama özeti — ödenecek tutar $0.00, bu ay gerçek proje harcaması $0.02**
+
+![Faturalama özeti](screenshots/05-billing-overview.png)
+
+**AWS Budget — $1 aylık limit, $0.00 kullanılmış, durum TAMAM**
+
+![Bütçe durumu](screenshots/06-budget.png)
+
+| Kalem | Değer |
+|---|---|
+| Hesap | 608853812132 (eu-north-1) |
+| Bu ayki gerçek harcama | $0.02 |
+| Ödenecek bakiye | $0.00 |
+| Kurulu bütçe uyarısı | $1.00/ay, eşik aşımında e-posta |
+| Sabit ücretli kaynak | Yok (tamamı pay-per-request) |
+
 ## Kaynaklar
 
 - [AWS SAM Developer Guide](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/what-is-sam.html)
 - [Amazon SNS fan-out pattern](https://docs.aws.amazon.com/sns/latest/dg/sns-common-scenarios.html)
 - [Amazon SQS visibility timeout ve kuyruk kalıcılığı](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html)
+
+---
+
+## Yapay Zeka Kullanım Beyanı
+
+Bu projenin geliştirilmesinde Anthropic'in Claude (Claude Code) yapay zeka
+asistanından önemli ölçüde yararlanılmıştır. Şeffaflık için kullanım
+kapsamı aşağıda belirtilmiştir:
+
+- **Mimari kararlar**: SNS fan-out + SQS, DLQ, CloudWatch alarm, en az
+  yetki (least privilege) IAM yapısı gibi mimari kararlar dersin
+  gereksinimleri doğrultusunda öğrenci tarafından yönlendirildi; Claude bu
+  kararların AWS SAM şablonuna ve Lambda koduna dökülmesinde kullanıldı.
+- **Kod yazımı**: `template.yaml`, üç servis Lambda'sı (`order_service`,
+  `stock_service`, `notification_service`), salt okunur `view_service`,
+  birim testler ve DynamoDB transaction tabanlı idempotency mantığı
+  büyük ölçüde Claude ile birlikte yazıldı.
+- **Hata ayıklama**: Idempotency kodunda yaşanan bir çifte serileştirme
+  hatası (manuel `TypeSerializer` ile `table.meta.client`'ın otomatik tip
+  dönüştürmesinin çakışması) Claude tarafından CloudWatch logları ve canlı
+  AWS testleri incelenerek teşhis edilip düzeltildi.
+- **Test ve doğrulama**: Bölüm 6'daki "mesaj kaybolmaz" senaryoları gerçek
+  AWS deploy'u üzerinde Claude tarafından komut satırından çalıştırılarak
+  test edildi; sonuçlar öğrenci tarafından gözden geçirildi.
+- **Sunum materyali**: `web/tanitim.html` (mimari diyagramı, canlı test
+  formu, canlı tablo/kuyruk/alarm görünümü) tamamen Claude ile geliştirildi.
+- **Rapor ve dokümantasyon**: Bu README'nin büyük kısmı, demo video
+  senaryosu (`docs/demo_video_script.md`) ve bu beyan metni Claude ile
+  birlikte yazıldı.
+
+Öğrenci olarak projenin mimarisini, her bileşenin neden seçildiğini ve
+olası arıza senaryolarını (örn. Stock veya Notification servisinin
+çökmesi durumunda mesajların kuyrukta beklemesi, DLQ'ya düşme koşulları,
+idempotency'nin neden gerekli olduğu) açıklayabilecek düzeyde
+anladığımı beyan ederim.
