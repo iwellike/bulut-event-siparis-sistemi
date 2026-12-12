@@ -1,6 +1,7 @@
 # Olay Tabanlı Sipariş Sistemi
 
 **Ders:** Bulut Bilişim — Proje 15: Olay tabanlı sipariş sistemi
+**Öğrenci:** Melike TIKIR (231118022)
 **Mimari:** AWS Serverless (API Gateway, Lambda, SNS, SQS, DynamoDB) — SAM (Infrastructure as Code)
 
 Sipariş, stok ve bildirim servislerinin birbirine doğrudan bağlı olmadığı,
