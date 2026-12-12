@@ -10,6 +10,7 @@ asenkron yürütüldüğü bir sistem. Bir servis geçici olarak durdurulduğund
 servis geri döndüğünde kaybolmadan işlenir.
 
 Demo videosu: `TODO: link buraya eklenecek` (çekim senaryosu: [docs/demo_video_script.md](docs/demo_video_script.md))
+Proje raporu (PDF): [docs/rapor.pdf](docs/rapor.pdf)
 
 ---
 
